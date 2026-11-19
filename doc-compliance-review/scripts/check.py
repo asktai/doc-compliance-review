@@ -2601,6 +2601,101 @@ def _check_menu_entries():
             "只列不指路，用户点进去仍是死路" % "、".join(map(str, no_dest)))
 
 
+def check_no_replacement_char():
+    """交付文档里不得有 U+FFFD 替换符（2026-11-19 加）。
+
+    来历：本版写 `VERSION.md` 沿革时，heredoc 把一个汉字写坏成三个替换符，
+    渲染出来是一串豆腐块。**这种损坏人眼极难发现**——它嵌在长段落中间，
+    且只在某些字体下才显形，而我扫一眼「文字通顺」就过去了。
+    已有的 U+FFFD 判据只管**子进程输出**的解码异常，管不到**文件内容**，
+    故单立一条：把「写进交付物的字被写坏了」变成机械可查。
+    只扫 .md／.json——.py 里写 `"\\ufffd"` 是转义字面量，不含真字符，扫它没意义。
+    """
+    bad = []
+    for root, dirs, files in os.walk(ROOT):
+        dirs[:] = [x for x in dirs
+                   if x not in ("dist", "__pycache__", ".git", "node_modules")]
+        for f in files:
+            if not f.endswith((".md", ".json")):
+                continue
+            p = os.path.join(root, f)
+            try:
+                with open(p, encoding="utf-8-sig") as fh:
+                    s = fh.read()
+            except (OSError, UnicodeDecodeError):
+                continue
+            n = s.count("\ufffd")
+            if n:
+                i = s.index("\ufffd")
+                bad.append("%s（%d 处，首处在第 %d 字符附近：%r）"
+                           % (os.path.relpath(p, ROOT), n, i,
+                              s[max(0, i - 12):i + 8].replace("\n", " ")))
+    if bad:
+        err("交付文档含 U+FFFD 替换符（字符已被写坏，不是显示问题）：%s"
+            % "；".join(bad[:3]))
+    else:
+        info("交付文档字符完整：.md／.json 中无 U+FFFD 替换符")
+
+
+def check_gb9704_report():
+    """公文体检报告：可归档件必须自证「检的是哪一份」且自陈边界（2026-11-19 加）。
+
+    守它的理由：报告一旦离开生成环境，就只剩纸面或 PDF。此时能证明它检过什么
+    的只有两样——受检文件的摘要，和报告自己写明的效力边界。少任何一样，
+    这份报告在争议里都是废纸：
+      · 没有 SHA-256 → 无法证明「当时检的是这一稿」，改过的稿也能配这份报告；
+      · 没有边界声明 → 会被当成「合规证明」用，而它只比版式。
+    故判据落在「三件必须在场」上，不落措辞（措辞会改，判据不能跟着改）。
+    """
+    bad = 0
+    p = os.path.join(ROOT, "SKILL.md")
+    src = _read(p)
+    if "--report" not in src:
+        err("SKILL.md 未写公文体检报告的出件用法（--report）——做了没写，等于没做")
+        bad += 1
+    if "版式已合标" not in src:
+        err("SKILL.md 未写明「可机测项全符合 ≠ 版式已合标」——"
+            "需人工项未核之前说合标，就是拿机器结论顶人工判断")
+        bad += 1
+
+    sp = os.path.join(ROOT, "scripts", "gb9704.py")
+    if not os.path.exists(sp):
+        err("缺 scripts/gb9704.py")
+        bad += 1
+    else:
+        code = _read(sp)
+        for flag, msg in (
+            ("render_report_md", "Markdown 报告未实现（文档写了、代码没有）"),
+            ("write_report_docx", "Word 报告未实现（文档写了、代码没有）"),
+            ("_sha256", "报告未计算受检文件摘要——归档件无法自证检的是哪一份"),
+            ('"--report"', "--report 出件参数未实现"),
+        ):
+            if flag not in code:
+                err(msg)
+                bad += 1
+        # 报告里出现「格式合规」这类词，就是把版式体检说成了合规结论。
+        # 只查生成侧，不查 SKILL.md——说明书写「不许改写成『格式合规』」是正当的。
+        if "格式合规" in code:
+            err("gb9704.py 出现「格式合规」表述：体检只判版式，"
+                "把 0 项不符合说成合规，与免责声明里的边界相冲突")
+            bad += 1
+        # 未知扩展名必须拒绝：猜错格式的代价是使用者以为拿到了 Word，
+        # 实际是一份改了后缀的文本。
+        if '(".md", ".docx")' not in code and "('.md', '.docx')" not in code:
+            err("gb9704.py 未对 --report 的扩展名做白名单校验（只认 .md 与 .docx）")
+            bad += 1
+        # 光在说明书里写「不等于合标」不够——报告本身必须带这句。
+        # 报告是唯一会离开生成环境的东西，边界写在说明书里等于没写。
+        if "不能视为版式已合标" not in code:
+            err("gb9704.py 未在报告结论里写「需人工项未核前不能视为版式已合标」——"
+                "说明书里的边界带不进归档件，那份边界就等于不存在")
+            bad += 1
+
+    if not bad:
+        info("公文体检报告：SHA-256 锚定原件、Word／MD 双出件、"
+             "扩展名白名单与「不等于版式合标」边界均在场")
+
+
 def check_compliance_scope():
     """合规咨询窄版 + 检索加深：能力边界必须写死（2026-11-19 加）。
 
@@ -4438,6 +4533,8 @@ def main():
         _check_pseudo_controls()
         _check_menu_entries()
         check_compliance_scope()
+        check_gb9704_report()
+        check_no_replacement_char()
         check_package_fields()
         check_naming_fields()
         check_platform_limit()

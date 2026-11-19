@@ -3,22 +3,32 @@
   "product": "文档合规审查助手AI合同",
   "skill_id": "doc-compliance-review",
   "latest": {
-    "version": "v3.37.1",
+    "version": "v3.38.0",
     "date": "2026-11-19",
-    "summary": "头图去掉版本号，升版不再需要重绘图；含合规咨询窄版与法规检索加深",
+    "summary": "公文格式体检可出归档报告（Word／MD）：SHA-256 锚定原件、偏差单列、跨页表头重复、页码；不占交付物编号",
     "changes": [
-      "头图不再写版本号：图面左下角只留「作者：胡皓」，PNG 元数据只写恒定口径标记 Header-Design=no-version。此前版本串既烧进像素又写进元数据，升版忘了重绘就「图片显示旧版」，而人眼不会去看图片里的版本号——现在把这条会出错的路删掉，版本真源只剩 SKILL.md frontmatter 一处，**升版不必再重绘**。",
-      "生成器同步精简：make-header.py 不再读 SKILL.md 版本、不再收 --version（传了即报错退出，防止机制被悄悄加回）。",
-      "守卫反向改写：门禁由「比对头图版本是否过期」改为「查版本戳是否回潮」——图里重新出现 Skill-Version、或生成器又把它写回图里即报错；冒烟两条用例同步反转（不带版本号且带口径标记／传 --version 须报错），项数不变、两档守恒。",
-      "同版本内含合规咨询窄版（第二十四节 ＋ 菜单第 21 项）、条款反查 --from-clause、多法对照 --cross、《库外检索单》与第十一节划界表，详见包内 VERSION.md 的上一版条目。"
+      "新增 `--report` 出件：按扩展名分派，`.md` 出 Markdown、`.docx` 出 Word，其他扩展名直接拒绝（猜错格式的代价是使用者以为拿到了 Word，实际是一份改了后缀的文本）。",
+      "报告含五段：受检文件（文件名／大小／**SHA-256**／体检时间／检验依据）、结论、逐项比对、待改项、效力边界。SHA-256 是归档锚点——日后对「当时检的是哪一份」有争议，重算摘要比对即可；同一文件改一字节即失效。",
+      "偏差改为结构化字段（`delta`／`delta_text`／`got_plain`），报告单列「偏差＝实测减标准」，不再从实测串里正则往回剥；终端输出逐字节不变。",
+      "待改项按「改它会不会连带别项也变」排序：纸张 → 页边距 → 版心 → 字号 → 对齐。页边距排在版心之前，因为版心由纸张减页边距推得，它是果不是因；用显式序列而非权重数字，否则同权重项退化成字典序（「右边距」会排到「左边距」前）。",
+      "Word 归档件三件硬要求：表格跨页重复表头、行不跨页断开、页脚「第 X 页 共 Y 页」。结论列只用纯中文（符合／不符合／需人工）——emoji 在收件人机器上常渲染成方框。",
+      "边界写进报告自身：「可机测项全部符合」不等于「版式已合标」，需人工项未核前机器没资格说合标；「体检合标不等于公文合规」——文种、行文方向、主送抄送、内容表述均不在范围内。",
+      "**不占第三节「10 类交付物」编号**：那 10 类是审查链路的清单，输入都是待审文档；体检的输入是已排好版的 .docx，走第二十二节独立入口。硬塞进第 11 类，会让「审合同时勾交付物」里冒出与输入物不匹配的选项。",
+      "冒烟新增 6 项（MD 三列在场／SHA-256 与实算一致／结论带边界／Word 可读回含两表／结论列无 emoji／未知扩展名拒绝），项数 309→315、两档守恒；门禁新增「公文体检报告」检查。",
+      "审查链路、规则库、法条库零变化（法条仍为 20 部法 725 条）；铁律侧零触碰。"
     ],
     "download_page": "https://github.com/asktai/doc-compliance-review/releases",
     "files": {
-      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.37.1/doc-compliance-review_v3.37.1_20261119.skill",
-      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.37.1/doc-compliance-review_v3.37.1_20261119.zip"
+      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.38.0/doc-compliance-review_v3.38.0_20261119.skill",
+      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.38.0/doc-compliance-review_v3.38.0_20261119.zip"
     }
   },
   "history": [
+    {
+      "version": "v3.38.0",
+      "date": "2026-11-19",
+      "summary": "公文体检可出归档报告（Word／MD）：SHA-256 锚定、偏差单列、跨页表头、页码"
+    },
     {
       "version": "v3.37.1",
       "date": "2026-11-19",
@@ -1099,5 +1109,5 @@
   ],
   "_维护说明": "出包后请同步更新本文件（latest 段与 history）。真源是 SKILL.md 的 version 与 VERSION.md 的沿革；本文件是'对外公布的清单'，须与真源一致，否则使用者会被引向旧版。",
   "schema": 1,
-  "version": "3.37.1"
+  "version": "3.38.0"
 }

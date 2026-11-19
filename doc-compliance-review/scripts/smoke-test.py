@@ -2232,6 +2232,55 @@ def main():
                 check("公文格式：算不出的项明标「需人工」，不冒充机测",
                       "需人工" in (rg.stdout or ""), head_lines(rg.stdout))
 
+                # —— 可归档报告（--report）：留档件必须能自证「检的是哪一份」——
+                _rm = os.path.join(_td, "rpt.md")
+                _r1 = run([PY, gp, "--check", bad, "--report", _rm])
+                _mt = ""
+                if os.path.exists(_rm):
+                    with open(_rm, encoding="utf-8") as _f:
+                        _mt = _f.read()
+                check("公文报告：MD 出件含「国标要求／实测／偏差」三列与受检文件摘要",
+                      _r1.returncode == 1 and all(
+                          k in _mt for k in ("国标要求", "实测", "偏差", "SHA-256")),
+                      head_lines(_mt))
+                # 摘要必须是**现算**的：写死一个值、或从别处串来的值，都会在这条上露馅。
+                import hashlib as _hl
+                with open(bad, "rb") as _bf:
+                    _real = _hl.sha256(_bf.read()).hexdigest()
+                # 详情写成两种结果都说得通的话：冒烟日志里 PASS 也会打印 detail，
+                # 若写「未出现在报告中」，通过的那次反而像失败了。
+                check("公文报告：SHA-256 与受检文件实算一致（写死或串源会被逮住）",
+                      _real in _mt,
+                      "实算 %s…（%s报告内）"
+                      % (_real[:16], "见" if _real in _mt else "不在"))
+                check("公文报告：结论自带效力边界（0 项不符合 ≠ 版式已合标）",
+                      "不能视为版式已合标" in _mt,
+                      "结论段%s「需人工项未核前不能视为合标」"
+                      % ("含" if "不能视为版式已合标" in _mt else "缺"))
+
+                _rd = os.path.join(_td, "rpt.docx")
+                _r2 = run([PY, gp, "--check", bad, "--report", _rd])
+                _tbls, _wtext = 0, ""
+                if os.path.exists(_rd):
+                    from docx import Document as _Doc2
+                    _dd = _Doc2(_rd)
+                    _tbls = len(_dd.tables)
+                    _wtext = "\n".join(p.text for p in _dd.paragraphs) + "".join(
+                        c.text for t in _dd.tables for row in t.rows for c in row.cells)
+                check("公文报告：Word 出件可读回，含受检信息表与逐项比对表",
+                      _r2.returncode == 1 and _tbls == 2, "表格数 %d" % _tbls)
+                # emoji 在本机能显示、在别人机器上常缺字形渲染成方框——归档件不能赌
+                # 收件人装了什么字体，故结论列只许纯中文。
+                _emo = [e for e in ("❌", "✅", "⚠") if e in _wtext]
+                check("公文报告：Word 结论列用纯文字，不带 emoji 字形",
+                      bool(_wtext) and not _emo,
+                      "无 emoji" if not _emo else "含 %s" % "".join(_emo))
+                _rx = run([PY, gp, "--check", bad, "--report",
+                           os.path.join(_td, "r.txt")])
+                check("公文报告：不认识的扩展名直接拒绝，不猜格式",
+                      _rx.returncode == 2 and "只支持" in (_rx.stderr or ""),
+                      head_lines(_rx.stderr))
+
                 # 接入核验引擎第四维：给 docx 应真跑，不给应如实标未启用
                 vp = os.path.join(HERE, "verify.py")
                 v1 = run([PY, vp, "--text", "测试", "--only", "fmt"])
