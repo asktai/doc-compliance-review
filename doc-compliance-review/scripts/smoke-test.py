@@ -3054,6 +3054,33 @@ def main():
     except Exception as e:
         check("预读卡自检", False, repr(e))
 
+    # --- 3.69 摘要出域确认（先问能不能提交模型；拒绝后框架仍在，措辞不许写「不联网」）---
+    print("\n[3.69] 摘要出域确认")
+    try:
+        # ① 摘要素材必须取脚本给的那份抽样文本——模型自己另截，就会把「读过一部分」当「读过全文」
+        lp2 = os.path.join(work, "brief-summary.txt")
+        with open(lp2, "w", encoding="utf-8") as f:
+            f.write("第一条 甲方应于约定期限内支付价款。\n" * 4000)
+        jp2 = os.path.join(work, "brief-summary.json")
+        run([PY, os.path.join(HERE, "brief.py"), lp2, "--json", jp2])
+        dj2 = json.loads(open(jp2, encoding="utf-8").read()) if os.path.exists(jp2) else {}
+        bt = dj2.get("brief_text") or ""
+        check("摘要：素材取脚本 brief_text，超长件已标注中段未纳入",
+              bool(bt) and "未纳入预读" in bt, "brief_text %d 字" % len(bt))
+
+        sk = open(os.path.join(os.path.dirname(HERE), "SKILL.md"), encoding="utf-8").read()
+        check("摘要：卡面第六节在（拒绝时不留白，有地方写未生成）",
+              "| 六、摘要 |" in sk, "卡面六节")
+        check("摘要：三种落位齐（出／不出但照审／连正文也不提交）",
+              all(x in sk for x in ("未生成：你选择不出摘要",
+                                    "未生成：涉密件未提交模型",
+                                    "连正文也不提交")),
+              "三档落位文案")
+        check("摘要：措辞口径在（说「提交模型」，不说「联网」）",
+              "一律说「提交模型」" in sk, "措辞写死")
+    except Exception as e:
+        check("摘要出域确认自检", False, repr(e))
+
     # --- 3.5 版本与依赖（分发与落地成本）---
     print("\n[3.5] 版本与依赖")
     try:
