@@ -1343,6 +1343,68 @@ def check_reviewer_three_asks():
         info("审查人署名：使用者自填 → 问满三次 → 兜底「%s」（脚本/口径/示例三处一致）" % fb)
 
 
+def check_brief_card():
+    """预读卡（步骤 1.0.2）：脚本在、位置对、口径不漂。
+
+    为什么值得单独守：预读卡是"先看清楚再决定动作"的唯一落点，三处最容易坏——
+      ① **位置被挪**：跑到 1.0.1 涉密门之前，等于「先读完全文再问能不能给 AI 看」；
+      ② **判断混进来**：摘要写「风险较高」「建议补充」，使用者会以为已经审过，
+         真正的审查意见反被当成重复；
+      ③ **超长装通读**：五万字只看了前三章，却按全文下结论。
+    这三条都不是笔误，是省事的方向，所以必须由机器盯。
+    """
+    base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    bp = os.path.join(base, "scripts", "brief.py")
+    if not os.path.exists(bp):
+        err("缺 scripts/brief.py——预读卡的字数／章节／表格必须由脚本算；没有脚本就只能目测，"
+            "五万字的长文必然数错，错数会把「要不要分批」的判断一起带偏")
+        return
+    sk = os.path.join(base, "SKILL.md")
+    if not os.path.exists(sk):
+        return
+    src = _read(sk)
+
+    # ① 节标题必须在（带冒号＋首句，与导航行「**1.0.1 涉密门**」区分开——
+    #    导航行也含这三串前缀，按前缀找会永远"顺序正确"，那这条守卫就白设了）
+    marks = {"1.0.1 涉密门：这份文件能不能给 AI 看": "涉密门",
+             "1.0.2 预读卡：先把这份文件看清楚": "预读卡",
+             "1.0.3 开场清单（一张清单": "开场清单"}
+    pos = {}
+    for m, name in marks.items():
+        i = src.find("**" + m)
+        if i < 0:
+            err("SKILL.md 缺步骤节「**%s**」——%s 那一节被删或改名，流程链断了" % (m, name))
+            continue
+        pos[name] = i
+    if len(pos) == 3:
+        if not (pos["涉密门"] < pos["预读卡"] < pos["开场清单"]):
+            err("预读卡的顺序错了：现为 涉密门(%d) / 预读卡(%d) / 开场清单(%d)。"
+                "预读要读正文，必须排在涉密门之后；要先看见东西再决定动作，必须排在清单之前"
+                % (pos["涉密门"], pos["预读卡"], pos["开场清单"]))
+        else:
+            info("预读卡位置正确：涉密门 → 预读卡 → 开场清单（读完前先问、看清后再问）")
+
+    # ② 零判断口径句
+    for must, why in (
+        ("只复述、零判断", "摘要零判断的总口径句"),
+        ("预读不是审查", "为什么不许在预读里下判断的理由句"),
+        ("未通读全文", "超长抽样必须如实声明的口径"),
+        ("3 万字", "抽样阈值口径"),
+        ("预读已判，可改", "清单预填标记——同一件事不问两遍"),
+    ):
+        if must not in src:
+            err("SKILL.md 缺预读卡口径「%s」（%s）——口径句被删，下一版就会按「顺口」的写法走样"
+                % (must, why))
+
+    # ③ 反例：把「先抛菜单」写成默认做法
+    i_menu = src.find("步骤 0.5 向导入口")
+    if i_menu > 0:
+        seg = src[i_menu:i_menu + 2600]
+        if "先别抛这道菜单" not in seg and "有文件先预读" not in seg:
+            err("步骤 0.5 菜单缺「有文件先预读」分叉——不给这句，模型会先抛菜单再预读，"
+                "顺序反了：使用者还没看见文件就被问要做什么")
+
+
 def check_output_format_default():
     """默认交付格式：只出 WORD，不主动加 PDF。
 
@@ -2287,7 +2349,7 @@ def _check_questionnaire_libraries():
     # 而原守卫只查 SKILL「4. 加载库」那一段，**表格形态的清单完全没有守卫**（上面那条
     # 「建筑地产」判据只盯着提示词版一处），于是这处口径分家漂了数个版本。
     # 判据：**名称集合**须与 industries/*-meta.md 的 industry 字段逐字相同（少一个即漏列、
-    # 多一个即库里没有）；**顺序**以 SKILL 1.0.2 第 4 题为真源，其余三处逐位对齐——
+    # 多一个即库里没有）；**顺序**以 SKILL 1.0.3 第 4 题为真源，其余三处逐位对齐——
     # 顺序不一致同样会让「第 11 项」指向不同库。顺序真源只取一处，不另立 order 字段
     # （12.2：同一事实不许两个真源，meta 里再造一份顺序，改清单时必漂）。
     _IND_ORDER = []
@@ -2312,11 +2374,11 @@ def _check_questionnaire_libraries():
                 _rest = _rest.replace(_n, "\u0000" * len(_n))
         return [n for _, n in sorted(_hit)]
 
-    # 三处的抽取锚点：SKILL 1.0.2 第 4 题／SKILL 1.4 勾选框／README 规则库表。
+    # 三处的抽取锚点：SKILL 1.0.3 第 4 题／SKILL 1.4 勾选框／README 规则库表。
     # 只有三处——曾误以为「第九节菜单」是第四处，实为 1.4 段内的那行「行业库（内置 9 个…）」，
     # 第九节是「上签强制检查」，不含行业清单。锚点重复会让两个名字抽到同一段，
     # 报错指向错的地方（实测：只删 1.4 段却报「第九节菜单漏列」）。
-    _spots = [("SKILL 1.0.2 第 4 题", sk, r"(?m)^\s*4\.\s+加载库")]
+    _spots = [("SKILL 1.0.3 第 4 题", sk, r"(?m)^\s*4\.\s+加载库")]
     _m14 = re.search(r"【Qn · 选择加载库", sk)
     if _m14:
         _spots.append(("SKILL 1.4 勾选框", sk, None))
@@ -2343,7 +2405,7 @@ def _check_questionnaire_libraries():
 
     _i4_main = sk.find("4.  加载库")
     _segs = {
-        "SKILL 1.0.2 第 4 题": _option_lines(_seg_until(sk, _i4_main, ["5.  我方身份"])) if _i4_main != -1 else "",
+        "SKILL 1.0.3 第 4 题": _option_lines(_seg_until(sk, _i4_main, ["5.  我方身份"])) if _i4_main != -1 else "",
         "SKILL 1.4 勾选框": _option_lines(_seg_until(sk, _m14.start(), ["**步骤 1.5"])) if _m14 else "",
         "README 规则库表": _rd[_rd.find("具体行业的专门规则"):_rd.find("具体行业的专门规则") + 300] if "具体行业的专门规则" in _rd else "",
     }
@@ -2381,9 +2443,9 @@ def _check_questionnaire_libraries():
             err("行业清单咬合：%s 出现库里没有的行业名：%s——"
                 "名称与 industries/*-meta.md 的 industry 字段不符，按名检索会搜不到"
                 % (_label, "、".join(_extra)))
-    # 顺序真源＝SKILL 1.0.2 第 4 题（使用者最先、也最可能按题号作答的那处）。
+    # 顺序真源＝SKILL 1.0.3 第 4 题（使用者最先、也最可能按题号作答的那处）。
     # 其余三处逐位对齐；顺序不同会让「第 11 项」在不同界面指向不同的库。
-    _ref = _names_in(_segs.get("SKILL 1.0.2 第 4 题", ""))
+    _ref = _names_in(_segs.get("SKILL 1.0.3 第 4 题", ""))
     if len(_ref) == len(_IND_ORDER):
         for _label in ("SKILL 1.4 勾选框", "README 规则库表"):
             _got = _names_in(_segs.get(_label, ""))
@@ -2391,7 +2453,7 @@ def _check_questionnaire_libraries():
                 err("行业清单咬合：%s 的顺序与清单第 4 题不一致（实测 %s ／ 应为 %s）——"
                     "顺序不同会让同一个题号指向不同的库"
                     % (_label, "·".join(_got), "·".join(_ref)))
-        info("行业清单咬合：SKILL 1.0.2 ／ 1.4 ／ README 表三处，%d 个行业库名称与顺序逐字一致"
+        info("行业清单咬合：SKILL 1.0.3 ／ 1.4 ／ README 表三处，%d 个行业库名称与顺序逐字一致"
              % len(_IND_ORDER))
     else:
         err("行业清单咬合：清单第 4 题解析出 %d 个行业名，库里是 %d 个——"
@@ -4543,7 +4605,7 @@ def check_type_numbering():
     """交付物类型编号咬合守卫（v3.32.1 加）：三处 10 类清单必须同号同名。
 
     背景（事故留痕）：v3.27.0 重排编号（默认两类 1、2 置前）后，SKILL 第三节清单
-    的 2/5 没跟上（2 写成批注版、5 写成报告），与 1.0.2 清单、make-docx.py 文件头、
+    的 2/5 没跟上（2 写成批注版、5 写成报告），与 1.0.3 清单、make-docx.py 文件头、
     安装使用教程、提示词版全部相反；另有多处「4 批注版」「1、3 走原稿级修订」等
     旧编号残留。两处同题不同号，用户按哪处作答都有一半概率拿错件。
     守卫对三处清单各抽「编号 → 类型名」映射，互相比对——
@@ -4564,7 +4626,7 @@ def check_type_numbering():
 
     # 真源①：make-docx.py 文件头清单（`1) 修订版（首选）  2) 审查意见报告 …`）
     src_engine = pairs(md, r"(\d{1,2})\)\s*(修订版|审查意见报告|清洁版|红线标记修订版|审查意见批注版|原文脱敏版|原文照录版|文件比对报告|新旧比对|模板版)")
-    # 真源②：SKILL 1.0.2 开场清单第 8 题（`1 修订版（默认） ｜ 2 审查意见报告 …`）
+    # 真源②：SKILL 1.0.3 开场清单第 8 题（`1 修订版（默认） ｜ 2 审查意见报告 …`）
     src_list = pairs(sk, r"(\d{1,2})\s+(修订版|审查意见报告|清洁版|红线标记修订版|审查意见批注版|原文脱敏版|原文照录版|文件比对报告|新旧比对|模板版)")
     # 真源③：SKILL 第三节交付物清单（`2.  审查意见报告 —— …`）
     _m3 = re.search(r"```\s*\n(\s*【Qn · 交付物类型.*?)```", sk, re.S)
@@ -4574,19 +4636,19 @@ def check_type_numbering():
         err("类型编号咬合：make-docx.py 文件头清单只解析出 %d 类（应为 10 类）——清单被改形" % len(src_engine))
         return
     if len(src_list) != 10:
-        err("类型编号咬合：SKILL 1.0.2 清单第 8 题只解析出 %d 类（应为 10 类）——清单被改形" % len(src_list))
+        err("类型编号咬合：SKILL 1.0.3 清单第 8 题只解析出 %d 类（应为 10 类）——清单被改形" % len(src_list))
         return
     if len(src_sec) != 10:
         err("类型编号咬合：SKILL 第三节交付物清单只解析出 %d 类（应为 10 类）——清单被改形" % len(src_sec))
         return
-    for label, got in (("SKILL 1.0.2 清单", src_list), ("SKILL 第三节清单", src_sec)):
+    for label, got in (("SKILL 1.0.3 清单", src_list), ("SKILL 第三节清单", src_sec)):
         diff = {n: (src_engine[n], got[n]) for n in sorted(src_engine) if got.get(n) != src_engine[n]}
         if diff:
             bad = "；".join("第%d类 真源=%s/该处=%s" % (n, a, b) for n, (a, b) in diff.items())
             err("类型编号咬合：%s 与 make-docx.py 文件头不一致（%s）——"
                 "两处同题不同号，用户按号作答会拿错件" % (label, bad))
             return
-    info("类型编号咬合：make-docx 文件头 ↔ SKILL 1.0.2 清单 ↔ SKILL 第三节清单，10 类同号同名")
+    info("类型编号咬合：make-docx 文件头 ↔ SKILL 1.0.3 清单 ↔ SKILL 第三节清单，10 类同号同名")
 
 
 def main():
@@ -4629,6 +4691,7 @@ def main():
         check_compliance_scope()
         check_gb9704_report()
         check_no_replacement_char()
+        check_brief_card()
         check_output_format_default()
         check_reviewer_three_asks()
         check_package_fields()

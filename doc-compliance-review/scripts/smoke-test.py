@@ -3021,6 +3021,39 @@ def main():
     except Exception as e:
         check("审查人署名自检", False, repr(e))
 
+    # --- 3.68 预读卡（brief.py：体量／结构／类型／降级——事实必须由脚本给）---
+    print("\n[3.68] 预读卡")
+    try:
+        smp = os.path.join(os.path.dirname(HERE), "samples", "合同比对A版.docx")
+        if os.path.exists(smp):
+            b1 = run([PY, os.path.join(HERE, "brief.py"), smp])
+            o1 = b1.stdout or ""
+            check("预读卡：合同样例出卡（含体量事实，退出码 0）",
+                  b1.returncode == 0 and "预读卡" in o1 and "总字符" in o1, head_lines(o1))
+            check("预读卡：识别出条款骨架与疑似类型",
+                  "条款级" in o1 and "合同" in o1, head_lines(o1))
+            check("预读卡：短文不误报「未通读全文」",
+                  "未通读全文" not in o1, "短文样例 631 字")
+        else:
+            check("预读卡：样例缺失", False, smp)
+        # 超长 → 必降级，且降级必须写在卡上（不是只在心里降级）
+        lp = os.path.join(work, "brief-long.txt")
+        with open(lp, "w", encoding="utf-8") as f:
+            f.write("第一条 甲方应于约定期限内支付价款。\n" * 4000)
+        b2 = run([PY, os.path.join(HERE, "brief.py"), lp])
+        o2 = b2.stdout or ""
+        check("预读卡：超阈值必降级并写明「未通读全文」",
+              b2.returncode == 0 and "未通读全文" in o2, head_lines(o2))
+        # JSON 契约：下游（清单预填）要吃这份结构
+        jp = os.path.join(work, "brief.json")
+        run([PY, os.path.join(HERE, "brief.py"), lp, "--json", jp])
+        dj = json.loads(open(jp, encoding="utf-8").read()) if os.path.exists(jp) else {}
+        check("预读卡：--json 契约齐备（stats／sampled／coverage／type）",
+              all(k in dj for k in ("stats", "sampled", "coverage", "type")),
+              "键＝%s" % ", ".join(sorted(dj)[:6]))
+    except Exception as e:
+        check("预读卡自检", False, repr(e))
+
     # --- 3.5 版本与依赖（分发与落地成本）---
     print("\n[3.5] 版本与依赖")
     try:
