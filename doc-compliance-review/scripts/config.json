@@ -15,6 +15,7 @@
   },
   "render": {
     "pdf_export": true,
+    "brand_logo": false,
     "pdf_timeout_sec": 180
   },
   "_privacy_说明": "隐私与数据出域策略（低危-1）。fulltext_gate=true 时，读取全文进模型前必须先确认文档密级；涉密文档应走 local_only.py 的纯本地脱敏链路，全文不进模型上下文。",

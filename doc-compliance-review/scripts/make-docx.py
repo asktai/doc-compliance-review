@@ -58,12 +58,16 @@
   · 说明：10 类 docx 均按 spec 重建、不读原文档格式（扫描件/OCR/粘贴文本亦无格式可继承），
     故以「按文本特征推断段落角色 ＋ 样式档位」补齐版式，而非还原原稿。
 
-审查人：**必填**，不填不产出（写死）；写入文件名 `<审查人>` 字段，并作为 Word 真实修订的修订者（w:author）。读取顺序：--reviewer > spec.reviewer > 环境变量 REVIEWER；仍为空时，交互终端将现场追问，否则报错退出（纯自动化可用 --reviewer "AI 文档合规审查助手"）。
+审查人：**由使用者自己填**，AI 不得替填、不得沿用上一位。写入文件名 `<审查人>` 字段，并作为 Word 真实修订的修订者（w:author）。读取顺序：--reviewer > spec.reviewer > 环境变量 REVIEWER；
+仍为空时交互终端现场追问**最多三次**（每次附一条署名理由），三次皆空即按兜底署名「文档合规审查助手AI」出件，
+**不静默、不退出**——兜底名会同时写进终端提示与产物，收件人一眼能看出这份意见没有自然人署名。
+非交互环境（无 tty，由 AI 调用）不问，直接兜底并打印提示：**兜底是最后防线，不是省掉询问的捷径**，
+AI 侧必须先按 SKILL.md 1.0.2 第 10 项问满三次。
 
 工具路径与默认工作目录由 `scripts/config.json` 提供（见 `_config.py`）；命令行参数优先。
 
 用法：
-  python make-docx.py spec.json --reviewer 胡皓 [--out D:\某目录] [--subdir 采购合同A] [--types ...] [--formats docx,md,excel,pdf,html] [--cmp-a 旧版.txt --cmp-b 新版.txt] [--ts ...]
+  python make-docx.py spec.json --reviewer <审查人姓名> [--out D:\某目录] [--subdir 采购合同A] [--types ...] [--formats docx,md,excel,pdf,html] [--cmp-a 旧版.txt --cmp-b 新版.txt] [--ts ...]
   默认输出目录：<工作根目录>\输出（工作根目录按候选链自动探测，见 set-workdir.py；
                 可用 --out 覆盖；--subdir 建子文件夹）
   （--ts 建议由 AI 传入准确时间，勿依赖本机时钟）
@@ -96,7 +100,7 @@ except Exception:
 _sys.dont_write_bytecode = True   # 不在技能目录留下 __pycache__（避免缓存残留）
 import os, re, sys, json, argparse, datetime, random, difflib, copy, unicodedata, tempfile
 from docx import Document
-from docx.shared import RGBColor, Pt
+from docx.shared import RGBColor, Pt, Cm
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import parse_xml, OxmlElement
 from docx.oxml.ns import nsdecls, qn
@@ -177,6 +181,97 @@ OUT_DIR  = (_cfgmod.workdir(_CFG, "out_dir") if _cfgmod else "") or os.path.join
 SOFFICE  = (_cfgmod.tool(_CFG, "soffice") if _cfgmod else "soffice")
 PDF_EXPORT = (bool(_cfgmod.render_opt(_CFG, "pdf_export")) if _cfgmod else True)
 PDF_TIMEOUT = (int(_cfgmod.render_opt(_CFG, "pdf_timeout_sec") or 180) if _cfgmod else 180)
+BRAND_LOGO_DEFAULT = (_cfgmod.render_opt(_CFG, "brand_logo") if _cfgmod else False)
+BRAND_IMG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                         "assets", "brand-header.png")
+BRAND_RED = "9E2318"
+
+# ── 审查人署名 ────────────────────────────────────────────────────────────────
+# 署名不是格式问题：文书上写谁，谁就是这份意见的责任主体；Word 修订痕迹里的
+# w:author 也是这个名字，对方逐条接受/拒绝时看到的就是它。所以名字必须由使用者
+# 自己给——AI 猜一个、或沿用上一位，等于替人担责。
+REVIEWER_FALLBACK = "文档合规审查助手AI"
+_REVIEWER_TRIES = 3
+_REVIEWER_ASKS = (
+    "请输入审查人姓名（写入文件名与 Word 修订者，收件人凭它确认这份意见由谁负责）：",
+    "这份意见书上会印审查人署名，修订痕迹里的修订者也显示这个名字——"
+    "对方逐条接受／拒绝修改时看到的就是它。请填姓名：",
+    "最后一次：仍不填将按「%s」署名。署名缺位意味着这份文书没有自然人担责主体，"
+    "对外发出后难以追溯是谁的意见。请填姓名，或回复「兜底」直接采用：" % REVIEWER_FALLBACK,
+)
+_REVIEWER_TAKE_FALLBACK = ("兜底", "默认", "无", "不填", "-")
+
+
+def _ask_reviewer():
+    """交互终端问满三次；拿到名字或三次皆空即返回 (姓名, 实际问了几次)。
+
+    为什么是三次而不是问到填为止：第一次多半是没注意，第二次是没意识到要紧，
+    第三次之后就是明确不填了——再问下去是替使用者做决定，不是帮他。三次一过
+    按兜底名出件，并把「没有自然人署名」这件事明说出来，收件人自会判断。
+    """
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        return REVIEWER_FALLBACK, 0
+    for i, q in enumerate(_REVIEWER_ASKS, 1):
+        try:
+            v = input("[make-docx] %s" % q).strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            v = ""
+        if v in _REVIEWER_TAKE_FALLBACK:
+            return REVIEWER_FALLBACK, i
+        if v:
+            return v, i
+        if i < _REVIEWER_TRIES:
+            print("[make-docx] 审查人未填（第 %d/%d 次）。" % (i, _REVIEWER_TRIES))
+    return REVIEWER_FALLBACK, _REVIEWER_TRIES
+
+
+def _as_bool(v):
+    """配置值转布尔：`bool("false")` 是真——手改 config 写 `"false"` 会把品牌页眉静默打开。"""
+    if isinstance(v, str):
+        return v.strip().lower() in ("1", "true", "yes", "on")
+    return bool(v)
+
+
+def apply_brand_header(doc, height_cm=1.2):
+    """页眉品牌标识（`--brand` 或 `render.brand_logo` 打开时）。
+
+    **只在「重建档位」用**：原稿做底时页眉是客户的信头，覆盖它等于毁稿。
+    互斥拦截在 main() 里做，这里只管画，不再判该不该画——判据只有一处。
+
+    分隔线用**段落底边框**而不是图片横线：图片线随缩放变粗变细，
+    且换纸型时宽度对不上版心；边框永远跟着段落走。
+    """
+    for sec in doc.sections:
+        sec.header.is_linked_to_previous = False
+        p = sec.header.paragraphs[0] if sec.header.paragraphs else sec.header.add_paragraph()
+        for r in list(p.runs):                     # 清掉模板残留文字，避免与标识并排
+            r._element.getparent().remove(r._element)
+        p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        p.add_run().add_picture(BRAND_IMG, height=Cm(height_cm))
+        pPr = p._p.get_or_add_pPr()
+        for old in pPr.findall(qn("w:pBdr")):
+            pPr.remove(old)
+        bdr = OxmlElement("w:pBdr"); bot = OxmlElement("w:bottom")
+        bot.set(qn("w:val"), "single"); bot.set(qn("w:sz"), "6")
+        bot.set(qn("w:space"), "4");    bot.set(qn("w:color"), BRAND_RED)
+        bdr.append(bot)
+        # OOXML 对 pPr 子元素有schema 顺序：pBdr 必须排在 shd/tabs/spacing/jc 之前。
+        # 直接 append 会排到 jc 之后，Word 严格校验时报「文件有问题需修复」——门禁查不出这种错。
+        pPr.insert_element_before(bdr, *(
+            "w:shd", "w:tabs", "w:suppressAutoHyphens", "w:kinsoku", "w:wordWrap",
+            "w:overflowPunct", "w:topLinePunct", "w:autoSpaceDE", "w:autoSpaceDN",
+            "w:bidi", "w:adjustRightInd", "w:snapToGrid", "w:spacing", "w:ind",
+            "w:contextualSpacing", "w:mirrorIndents", "w:suppressOverlap", "w:jc",
+            "w:textDirection", "w:textAlignment", "w:textboxTightWrap", "w:outlineLvl",
+            "w:divId", "w:cnfStyle", "w:rPr", "w:sectPr", "w:pPrChange"))
+        # 正文给标识让位：页眉内容底 ≈ header_distance + 标识高，正文若仍从上边距起步，
+        # 红色分隔线会紧贴标题（实测仅 0.7mm，肉眼就是"线压在标题上"）。
+        # 差额补进上边距——信头本来就该吃版心，公文标准的上边距也是 3.7cm。
+        _need = sec.header_distance.cm + height_cm + 0.8
+        if sec.top_margin.cm < _need:
+            sec.top_margin = Cm(round(_need, 2))
+    return len(doc.sections)
 
 REVIEWER = ""; ROUND = "1"; TS = ""; SOURCE = "contract"
 SLUGS = {
@@ -1515,11 +1610,11 @@ DOC_GEN = {
 def main():
     global REVIEWER, ROUND, TS, SOURCE, SOURCE_DOCX, RAW_SOURCE_DOCX
     global CURRENT_TIER, CURRENT_TIER_REASON, CURRENT_SRC_KIND, TIER_LEDGER
-    ap = argparse.ArgumentParser(description="文档合规审查交付物产出（10 类型，审查人必填；类型以勾选框多选、一次全部显示供用户勾选）")
+    ap = argparse.ArgumentParser(description="文档合规审查交付物产出（10 类型，审查人由使用者填、三次不填落兜底署名；类型以勾选框多选、一次全部显示供用户勾选）")
     ap.add_argument("spec")
     ap.add_argument("--out", default=None, help="输出目录（默认 D:\\文档合规审查报告\\输出）")
     ap.add_argument("--subdir", default=None, help="输出目录下再建子文件夹（按合同归档用）")
-    ap.add_argument("--reviewer", default=None, help="审查人名称（必填；未提供时交互追问或报错退出）")
+    ap.add_argument("--reviewer", default=None, help="审查人名称（由使用者填；未提供时交互追问三次，仍空则署「%s」）" % REVIEWER_FALLBACK)
     ap.add_argument("--round", default=None); ap.add_argument("--ts", default=None)
     ap.add_argument("--types", default=None,
                     help="逗号分隔：tracked,report,clean,redline,reportc,masked,original,diff,compare,template（默认 1、2 两类（修订版／审查意见报告）；全部 10 类请显式列出；亦可写中文类型名）")
@@ -1549,6 +1644,10 @@ def main():
     ap.add_argument("--mindmap-md", action="store_true",
                     help="思维导图追加 Markdown 大纲（H1/H2/列表，任何编辑器可读）。仅当 --formats 含 mindmap 时生效")
     ap.add_argument("--comments", action="store_true", help="兼容保留：等价于在 --types 中追加 reportc（审查意见批注版）")
+    ap.add_argument("--brand", action="store_true",
+                    help="页眉加品牌标识（assets/brand-header.png，1.2cm 高，下沿红色细线）。"
+                         "默认关闭；config.json 的 render.brand_logo 可设常开。"
+                         "**与 --source-docx 互斥**：原稿做底时页眉属于客户信头，覆盖即毁稿，同给直接报错")
     ap.add_argument("--style", default=None,
                     help="排版样式档位：default（不改动）/contract（合同风，默认）/official（公文风）；亦可写 spec.style 或 config.json 的 render.style；只对 1、3、4、6、7 五类生效（修订版/清洁版/红线/脱敏/照录）")
     ap.add_argument("--source-docx", default=None,
@@ -1580,15 +1679,17 @@ def main():
         print("[make-docx] 文件比对报告：已读取比对文本（%s ↔ %s）"
               % (cmpmap.get("a_label") or "旧版", cmpmap.get("b_label") or "新版"))
     REVIEWER = (a.reviewer or spec.get("reviewer") or os.environ.get("REVIEWER") or "").strip()
-    if not REVIEWER and sys.stdin.isatty() and sys.stdout.isatty():
-        try:
-            REVIEWER = input("请输入审查人名称（必填，将写入文件名与 Word 修订者）：").strip()
-        except (EOFError, KeyboardInterrupt):
-            REVIEWER = ""
     if not REVIEWER:
-        print("[make-docx] 已停止：审查人名称必填，未提供不产出交付物。")
-        print("  提供方式：--reviewer、spec.reviewer 或环境变量 REVIEWER（纯自动化可用 --reviewer \"AI 文档合规审查助手\"）。")
-        sys.exit(2)
+        REVIEWER, _r_tries = _ask_reviewer()
+        if REVIEWER == REVIEWER_FALLBACK:
+            if _r_tries:
+                print("[make-docx] 提示：审查人未提供（已问满 %d 次），本次按兜底署名「%s」出件——"
+                      "文书上没有自然人署名，对外发出前建议补署真实姓名后重出。"
+                      % (_r_tries, REVIEWER_FALLBACK))
+            else:
+                print("[make-docx] 提示：非交互环境，审查人未提供，本次按兜底署名「%s」出件——"
+                      "AI 侧应先按 SKILL.md 1.0.2 第 10 项问满三次再产出；此处兜底是最后防线。"
+                      % REVIEWER_FALLBACK)
     ROUND = str(a.round or spec.get("round") or "1")
     if a.ts:
         TS = a.ts
@@ -1605,6 +1706,23 @@ def main():
               % SRC_PROBE["reason"])
     elif SRC_PROBE["note"]:
         print("[make-docx] 原稿预读：%s" % SRC_PROBE["note"])
+    # 品牌页眉：与「原稿做底」互斥。原稿的页眉是客户信头，覆盖它等于毁稿。
+    # 显式 `--brand` 撞上原稿 → 硬退出（使用者明确要了两件互斥的事，必须自己选）；
+    # 配置常开撞上原稿 → 本次跳过并说明（否则设过一次常开，以后每碰客户原件都像"程序坏了"）。
+    BRAND_ON = bool(a.brand) or _as_bool(BRAND_LOGO_DEFAULT)
+    if BRAND_ON and (RAW_SOURCE_DOCX or SOURCE_DOCX):
+        if a.brand:
+            print("[make-docx] 错误：--brand 与 --source-docx 不能同时使用——"
+                  "原稿做底时页眉沿用客户信头，加品牌会把它覆盖掉。"
+                  "要品牌页眉请去掉 --source-docx（走样式档位重建）。", file=sys.stderr)
+            sys.exit(2)
+        print("[make-docx] 提示：本次以原稿做底，页眉沿用客户信头，"
+              "已按 render.brand_logo 的常开设置**跳过**品牌标识（要品牌请去掉 --source-docx）。")
+        BRAND_ON = False
+    if BRAND_ON and not os.path.exists(BRAND_IMG):
+        print("[make-docx] 错误：已开启品牌页眉，但缺 assets/brand-header.png。"
+              "补回该资产，或用 --brand 关闭本次品牌页眉。", file=sys.stderr)
+        sys.exit(2)
     set_style(a.style or spec.get("style")
               or (_cfgmod.render_opt(_CFG, "style") if _cfgmod else None) or "contract")
     if _stylemod.STYLE != "default":
@@ -1696,6 +1814,8 @@ def main():
             TIER_LEDGER[t] = (_tier, _reason)
             CURRENT_TIER, CURRENT_TIER_REASON, CURRENT_SRC_KIND = _tier, _reason, _skind
             name = outname(t, "docx", tier=_tier); p = os.path.join(a.out, name)
+            if BRAND_ON:
+                apply_brand_header(docobj)
             docobj.save(p); made.append(name); docx_paths.append(p)
             CURRENT_TIER, CURRENT_TIER_REASON, CURRENT_SRC_KIND = "", "", ""
         # 渲染上下文（v3.31.0）：格式/风格引擎不再直读模块全局，改为显式入参。

@@ -2990,6 +2990,37 @@ def main():
     except Exception as e:
         check("库外条文核对自检", False, repr(e))
 
+    # --- 3.67 审查人署名（使用者自填 → 问满三次 → 兜底名，不阻断出件）---
+    print("\n[3.67] 审查人署名")
+    try:
+        FB = "文档合规审查助手AI"
+        sp = os.path.join(work, "rv.json")
+        json.dump({"name": "署名测试", "source": "contract",
+                   "clauses": [{"loc": "第 1 条 示例", "risk": "低", "desc": "示例条款。",
+                                "suggest": "示例建议。", "law": "民法典第五百零九条"}],
+                   "summary": "审查人署名口径用例。"},
+                  open(sp, "w", encoding="utf-8"), ensure_ascii=False)
+        d1 = os.path.join(work, "rv-out1")
+        r1 = run([PY, os.path.join(HERE, "make-docx.py"), sp, "--types", "report",
+                  "--out", d1, "--ts", "20260101-0000"])
+        fns1 = os.listdir(d1) if os.path.isdir(d1) else []
+        check("审查人：未提供时按兜底署名出件（不中断、不报错退出）",
+              r1.returncode == 0 and any(FB in f for f in fns1),
+              "退出码=%s，产物=%s" % (r1.returncode, (fns1[:1] or ["无"])[0]))
+        check("审查人：兜底不静默（终端须写明按兜底署名）",
+              "兜底署名" in ((r1.stdout or "") + (r1.stderr or "")),
+              "见终端输出")
+        d2 = os.path.join(work, "rv-out2")
+        r2 = run([PY, os.path.join(HERE, "make-docx.py"), sp, "--types", "report",
+                  "--reviewer", "冒烟测试", "--out", d2, "--ts", "20260101-0000"])
+        fns2 = os.listdir(d2) if os.path.isdir(d2) else []
+        check("审查人：给了名字就用给的名字（不覆盖、不回落兜底）",
+              r2.returncode == 0 and any("冒烟测试" in f for f in fns2)
+              and not any(FB in f for f in fns2),
+              "产物=%s" % ((fns2[:1] or ["无"])[0]))
+    except Exception as e:
+        check("审查人署名自检", False, repr(e))
+
     # --- 3.5 版本与依赖（分发与落地成本）---
     print("\n[3.5] 版本与依赖")
     try:

@@ -1283,6 +1283,100 @@ def check_header_no_version():
         info("头标不带版本串：%d 张图均为「无版本号」口径（升版无需重绘）" % seen)
 
 
+def check_reviewer_three_asks():
+    """审查人署名：使用者自己填 → 问满三次 → 兜底署名。
+
+    真出过事：文档示例里写着 `--reviewer 胡皓`，模型照着抄，于是一份本该由使用者
+    自己署名的意见书上印了别人的名字。这不是格式问题——**文书上写谁，谁就是责任主体**，
+    Word 修订痕迹里的 w:author 也是它，对方逐条接受／拒绝时看到的就是这个名字。
+
+    所以三处必须对齐：脚本常量（最后防线）、SKILL.md 口径段（AI 侧行为）、
+    文档里的命令行示例（别把名字写死，模型会把它当默认值抄走）。
+    **兜底名的真源只在脚本里**，本函数不另写一份，只比对。
+    """
+    base = ROOT
+    p_mk = os.path.join(base, "scripts", "make-docx.py")
+    mk = _read(p_mk) if os.path.exists(p_mk) else ""
+    m = re.search(r'REVIEWER_FALLBACK\s*=\s*"([^"]+)"', mk)
+    if not m:
+        err("scripts/make-docx.py 缺 REVIEWER_FALLBACK 常量——兜底署名无处定义，"
+            "三次问不到名字时脚本只能报错退出（旧行为）。")
+        return
+    fb = m.group(1)
+
+    sk = _read(os.path.join(base, "SKILL.md"))
+    if "三次追问与兜底" not in sk:
+        err("SKILL.md 缺「三次追问与兜底」口径段——审查人会退回「问一次、不填就报错」。")
+    if fb not in sk:
+        err("SKILL.md 未写明兜底署名「%s」（脚本里的值）——两处名字不一致，"
+            "使用者看到的署名会与文档承诺不同。" % fb)
+
+    # 旧口径回潮：改了行为却留着旧话，模型会照着旧话办事
+    for fn in ("SKILL.md", "README.md", "安装使用教程.md", "drafting-guide.md", "提示词版.md"):
+        p = os.path.join(base, fn)
+        if not os.path.exists(p):
+            continue
+        for i, ln in enumerate(_read(p).splitlines(), 1):
+            if "不填不产出" in ln and "已废止" not in ln:
+                err("%s:%d 留着「不填不产出」旧口径——现为三次追问后兜底署名，不阻断出件。" % (fn, i))
+            if "审查人必填" in ln:
+                err("%s:%d 写着「审查人必填」——审查人由使用者自己填，三次不填落兜底名。" % (fn, i))
+
+    # 命令行示例里写死具体人名：模型会把示例当默认值照抄，这正是上次出事的路径
+    pat = re.compile(r"--reviewer\s+([\u4e00-\u9fa5]{2,5})")
+    for fn in ("SKILL.md", "README.md", "安装使用教程.md", "提示词版.md", "scripts/make-docx.py"):
+        p = os.path.join(base, fn)
+        if not os.path.exists(p):
+            continue
+        for i, ln in enumerate(_read(p).splitlines(), 1):
+            for mm in pat.finditer(ln):
+                who = mm.group(1)
+                if who in (fb, "冒烟测试"):
+                    continue
+                err("%s:%d 命令示例里写死了审查人「%s」——模型会把它当默认值照抄，"
+                    "改用 `--reviewer \"<审查人姓名>\"` 占位。" % (fn, i, who))
+
+    # 兜底不可静默：落到兜底名时必须说出来，否则使用者不知道文书没署名
+    if "按兜底署名" not in sk:
+        err("SKILL.md 未要求「落兜底时在终端汇总明说」——静默兜底等于让使用者以为署了名。")
+    else:
+        info("审查人署名：使用者自填 → 问满三次 → 兜底「%s」（脚本/口径/示例三处一致）" % fb)
+
+
+def check_output_format_default():
+    """默认交付格式：只出 WORD，不主动加 PDF。
+
+    代码侧本就不产 PDF（`FORMAT_FALLBACK = "docx"`，全库仅 `make-docx.py` 一处导出点且须显式含 `pdf`）。
+    真出过事的是**口径没写死**：文档只说"默认 WORD"，模型便因"更正式／方便转发"顺手加了
+    `--formats docx,pdf`，同名两份并存，使用者事后分不清哪份是定稿。
+
+    本项查两件事：① 口径句还在（被删＝回潮）；② 全库没有把「双出」写成默认或示例的教法。
+    """
+    base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    skill = os.path.join(base, "SKILL.md")
+    if not os.path.exists(skill):
+        return
+    src = _read(skill)
+    marker = "默认只出 WORD"
+    if marker not in src:
+        err("SKILL.md 缺「%s，不主动加 PDF」口径——删了口径，模型下次仍会顺手把 docx 与 pdf 一起出，"
+            "同名两份并存，事后分不清定稿" % marker)
+    # 反例：把双出写成默认/示例的教法。口径句里的"不得…顺手"不算（它不含该字面量）
+    _bad = []
+    for fn in ("SKILL.md", "README.md"):
+        p = os.path.join(base, fn)
+        if not os.path.exists(p):
+            continue
+        for i, ln in enumerate(_read(p).splitlines(), 1):
+            if "--formats docx,pdf" in ln:
+                _bad.append("%s:%d" % (fn, i))
+    if _bad:
+        err("%s 把 `--formats docx,pdf` 当成示例写进去了——默认只出 WORD，"
+            "PDF 须用户明确要求或需盖章外发才加，且一次只交一份定稿" % "、".join(_bad))
+    else:
+        info("默认交付格式＝WORD 单出（PDF 仅按需追加）")
+
+
 def check_rule_metadata():
     """《生效日／最近修订》元数据：核心库与每个行业包都要有，且不得缺项、不得晚于今天。
 
@@ -4535,6 +4629,8 @@ def main():
         check_compliance_scope()
         check_gb9704_report()
         check_no_replacement_char()
+        check_output_format_default()
+        check_reviewer_three_asks()
         check_package_fields()
         check_naming_fields()
         check_platform_limit()

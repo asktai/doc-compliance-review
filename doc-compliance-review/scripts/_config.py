@@ -69,6 +69,7 @@ DEFAULTS = {
     "render": {
         "pdf_export": True,
         "pdf_timeout_sec": 180,
+        "brand_logo": False,          # 页眉品牌标识（与 --source-docx 互斥）
     },
     "privacy": {
         "fulltext_gate": True,          # 全文进模型前先确认密级
