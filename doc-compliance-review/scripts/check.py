@@ -1614,9 +1614,6 @@ def check_smoke_count():
         info("冒烟项数：上次冒烟有 %d 项失败，项数不作基准（请先排除失败再校验文档口径）"
              % d["failed"])
         return
-    real = d.get("total")
-    if not isinstance(real, int) or not real:
-        return
     # v3.36.1（H-21 收口，第二段）：文档比对与守恒断言**都锚定源码指纹**。
     # 台账 sig_<mode> 记的是「total 那次跑的是哪个 smoke-test.py」。指纹 ≠ 当前脚本
     # ⇒ 台账是旧源码跑的：文档刚改过、冒烟还没重跑——此时拿旧 total 校验新文档、
@@ -1634,6 +1631,22 @@ def check_smoke_count():
     if not _sig_tot or (not _sig_cur) or _sig_tot != _sig_cur:
         info("冒烟项数：台账是旧源码（或旧格式）跑的，本轮校验暂不生效"
              "（重跑一遍 smoke-test 即恢复严格校验）")
+        return
+    # H-26 收口：文档比对的基准**不取 d["total"]**。
+    # total 是「最近跑过那一档」的单值，半刷新态下会落后于刚改过的文档：
+    # 全量档中段的 [3.57]／[3.58] 跑 check.py 时台账还是上一轮的值，末尾才刷新
+    # ⇒ 首跑各报 1 错「冒烟项数失准」、重跑即绿，连续四版复现（续二十七／三十／四十／此处）。
+    # 改取**锚定当前源码指纹**的那一档分键值：哪档的 sig 等于当前 smoke-test.py，就信哪档。
+    # 这样半刷新态用新值比文档（不误伤），文档真写错时照样拦（守卫力不减）。
+    _tf_h26, _tk_h26 = d.get("total_full"), d.get("total_fast")
+    real = None
+    if str(d.get("sig_fast") or "") == _sig_cur and isinstance(_tk_h26, int):
+        real = _tk_h26
+    elif str(d.get("sig_full") or "") == _sig_cur and isinstance(_tf_h26, int):
+        real = _tf_h26
+    if real is None:
+        real = d.get("total")          # 两档都未锚定：退回旧行为，只提示不判错
+    if not isinstance(real, int) or not real:
         return
     # 两档守恒断言（v3.30.0）：快速档与全量档的项数必须相等——快档是把耗时项记 SKIP 保留占位，
     # 不是删掉条目。曾经 fast 用一条 skip 顶掉四条 check，fast=265／full=270，

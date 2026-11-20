@@ -3081,6 +3081,64 @@ def main():
     except Exception as e:
         check("摘要出域确认自检", False, repr(e))
 
+    # --- 3.70 冒烟项数守卫（H-26：半刷新态不误伤，文档写错仍必拦）---
+    print("\n[3.70] 冒烟项数守卫（半刷新态）")
+    _tmp7 = None
+    try:
+        import tempfile as _tf7, shutil as _sh7, hashlib as _hl7, re as _re7
+        _root7 = os.path.dirname(HERE)
+        _tmp7 = _tf7.mkdtemp(prefix="dcr-ledger-h26-")
+        _dst7 = os.path.join(_tmp7, "doc-compliance-review")
+        _sh7.copytree(_root7, _dst7,
+                      ignore=_sh7.ignore_patterns("__pycache__", "*.pyc", ".git", "_发布包"))
+        # 真实项数取**文档口径**（门禁已保证它与源码一致），不取台账的 total：
+        # 台账自己可能正处于半刷新态（本项就是在造这种态），拿它当基准会把测试自己带沟里。
+        _rd7 = os.path.join(_dst7, "README.md")
+        _bak7 = open(_rd7, encoding="utf-8").read()
+        _real7 = None
+        for _ln7 in _bak7.splitlines():
+            if "冒烟" in _ln7:
+                _m7 = _re7.search(r"(\d{3})\s*\**\s*项", _ln7)
+                if _m7:
+                    _real7 = int(_m7.group(1))
+                    break
+        _sig7 = _hl7.sha256(
+            open(os.path.join(_dst7, "scripts", "smoke-test.py"), "rb").read()).hexdigest()
+        _lp7 = os.path.join(_dst7, "core", "_smoke-baseline.json")
+        if not os.path.exists(_lp7):
+            # 分发形态不带台账（运行侧生成物不随包）：现场造一份，**不 skip**——
+            # 两档都真验，才拦得住「只在开发源绿、装机侧没验过」的老毛病。
+            with open(_lp7, "w", encoding="utf-8") as _f7:
+                json.dump({"mode": "fast", "total": _real7,
+                           "total_full": _real7, "total_fast": _real7,
+                           "sig_full": _sig7, "sig_fast": _sig7, "failed": 0},
+                          _f7, ensure_ascii=False, indent=2)
+        _d7 = json.loads(open(_lp7, encoding="utf-8").read())
+        if _real7 is None:
+            _real7 = _d7.get("total")
+        # 造一份「刚改完文档、只跑过快速档」的半刷新台账：total 与另一档还是旧值
+        _d7.update({"total": 1, "total_full": 1, "total_fast": _real7,
+                    "mode": "fast", "sig_fast": _sig7,
+                    "sig_full": "0" * 64, "failed": 0})
+        open(_lp7, "w", encoding="utf-8").write(json.dumps(_d7, ensure_ascii=False, indent=2))
+        _r7 = run([PY, os.path.join(_dst7, "scripts", "check.py")])
+        check("H-26：半刷新态（旧 total／新一档）跑 check.py 须 0 错——首跑假红不再复现",
+              _r7.returncode == 0,
+              tail_line((_r7.stdout or "") + (_r7.stderr or "")))
+        # 反向：文档项数写错，守卫必须仍拦——修的是误伤，不是把校验关掉
+        open(_rd7, "w", encoding="utf-8").write(
+            _bak7.replace("%d 项" % _real7, "999 项", 1))
+        _r8 = run([PY, os.path.join(_dst7, "scripts", "check.py")])
+        check("H-26：文档项数写错仍须拦（守卫力不减）",
+              _r8.returncode != 0 and "冒烟项数失准" in ((_r8.stdout or "") + (_r8.stderr or "")),
+              tail_line((_r8.stdout or "") + (_r8.stderr or "")))
+    except Exception as e:
+        check("H-26 冒烟项数守卫自检", False, repr(e))
+    finally:
+        if _tmp7:
+            import shutil as _sh8
+            _sh8.rmtree(_tmp7, ignore_errors=True)
+
     # --- 3.5 版本与依赖（分发与落地成本）---
     print("\n[3.5] 版本与依赖")
     try:
