@@ -3139,6 +3139,45 @@ def main():
             import shutil as _sh8
             _sh8.rmtree(_tmp7, ignore_errors=True)
 
+    # --- 3.71 交互双模式（逐条／一次答完：模式问、默认、三次兜底、切换、提示行、冒号速记）---
+    print("\n[3.71] 交互双模式")
+    try:
+        _sm = open(os.path.join(os.path.dirname(HERE), "SKILL.md"), encoding="utf-8").read()
+        _i0 = _sm.find("**1.0.3 开场清单")
+        _i1 = _sm.find("**1.0.4 提问总纲")
+        _seg = _sm[_i0:_i1] if (_i0 >= 0 and _i1 > _i0) else ""
+        check("交互模式问在（先于清单 11 题、占独立流水号 Qn）",
+              "第一问 · 交互模式" in _seg and "占独立流水号 Qn" in _seg,
+              "1.0.3 缺模式问段落")
+        check("模式 1 逐条为默认、模式 2 一次答完为备选（默认不许写反）",
+              "模式 1 · 逐条询问（默认）" in _seg and "模式 2 · 一次答完" in _seg
+              and "我一次答完（默认" not in _seg,
+              "两模式定义或默认方向不对")
+        check("三次不答→模式 1 兜底在（不答就永远等下去违背收口口径）",
+              "问满三次不答 → 按模式 1" in _seg,
+              "缺三次兜底")
+        check("随时可切换＋已答项保留（写死）",
+              "随时可切换（写死）" in _seg and "已答项" in _seg,
+              "缺切换口径")
+        check("提示行双模板在（两模式各一行，省略即执行走样）",
+              "〔当前：模式1 逐条｜发「模式2」改为一次答完〕" in _seg
+              and "〔当前：模式2 一次答完｜发「模式1」改为逐条问〕" in _seg,
+              "缺提示行模板")
+        check("冒号速记格式在（题号:答案、没写按默认、回显解析）",
+              "题号:答案" in _seg and "没写的题一律按默认值执行" in _seg
+              and "回显是展示不是提问" in _seg,
+              "缺冒号速记口径")
+        check("流水号映射已整体后移（模式问 Qn、清单 Qn+1…Qn+11、续号 Qn+12，旧映射无残留）",
+              "Qn+1…Qn+11" in _seg and "Qn+12" in _seg and "题号 k ＝ Qn+k" in _seg
+              and "Qn…Qn+10" not in _seg and "题号 4 ＝ Qn+3" not in _seg,
+              "映射未同步，下一版会重号")
+        check("门禁守卫 check_interaction_mode 已注册",
+              "check_interaction_mode" in open(os.path.join(HERE, "check.py"), encoding="utf-8").read()
+              and "check_interaction_mode()" in open(os.path.join(HERE, "check.py"), encoding="utf-8").read(),
+              "守卫缺或未注册")
+    except Exception as e:
+        check("交互双模式自检", False, repr(e))
+
     # --- 3.5 版本与依赖（分发与落地成本）---
     print("\n[3.5] 版本与依赖")
     try:
