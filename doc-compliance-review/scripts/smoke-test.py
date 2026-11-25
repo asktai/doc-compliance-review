@@ -3044,6 +3044,16 @@ def main():
         o2 = b2.stdout or ""
         check("预读卡：超阈值必降级并写明「未通读全文」",
               b2.returncode == 0 and "未通读全文" in o2, head_lines(o2))
+        # 反向用例：特征词全放 2 万字之后——判型必须全篇扫，不许只扫开头窗口
+        # （此前只扫前 2 万字，判决书词全在尾部时被判不出；v3.40.4 起全篇扫）
+        tp = os.path.join(work, "brief-tailtype.txt")
+        with open(tp, "w", encoding="utf-8") as f:
+            f.write("双方应按照约定履行各自义务。\n" * 20000)
+            f.write("\n本院认为，原告与被告的诉辩意见已经查明。判决如下：\n")
+        b3 = run([PY, os.path.join(HERE, "brief.py"), tp])
+        o3 = b3.stdout or ""
+        check("预读卡：判型全篇扫——特征词只在 2 万字后仍命中",
+              b3.returncode == 0 and "民事判决书" in o3, head_lines(o3))
         # JSON 契约：下游（清单预填）要吃这份结构
         jp = os.path.join(work, "brief.json")
         run([PY, os.path.join(HERE, "brief.py"), lp, "--json", jp])

@@ -234,11 +234,16 @@ def analyse_text(text):
 
 
 def guess_type(text):
-    """类型判定：返回 (首选, 次选)。次选与首选接近时由上层提示"待确认"。"""
-    head = (text or "")[:20000]
+    """类型判定：返回 (首选, 次选)。次选与首选接近时由上层提示"待确认"。
+
+    全篇扫（v3.40.4）：此前只扫前 2 万字，超长件里中后段才出现的关键词不参与
+    判型——判决书的「本院认为」、合同的「违约责任」未必都挤在开头。`in` 是
+    线性扫描但极快，十万字量级毫秒级完成，不必再设窗口。
+    """
+    body = text or ""
     scored = []
     for name, words in TYPE_WORDS:
-        hits = [w for w in words if w in head]
+        hits = [w for w in words if w in body]
         scored.append({"type": name, "hits": hits, "score": len(hits)})
     scored.sort(key=lambda x: -x["score"])
     top = scored[0] if scored else {"type": "未能判定", "hits": [], "score": 0}
