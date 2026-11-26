@@ -3,21 +3,38 @@
   "product": "文档合规审查助手AI合同",
   "skill_id": "doc-compliance-review",
   "latest": {
-    "version": "3.40.4",
+    "version": "3.41.0",
     "date": "2026-11-24",
-    "summary": "**预读判型全篇扫**：疑似文档类型的特征词命中改为扫全文（此前只扫前 2 万字，判决书的「本院认为」等词出现在中后段时会判不出）；全篇扫毫秒级完成，抽样降级口径不变。",
+    "summary": "**预读卡补主题与主体**：卡面新增第二节「主题与主体」——文档标题（取正文标题，退文件名）与当事人逐方列示（甲方／乙方／原告／被告等「角色：名称」，段落与表格两路扫描）；抽不出时明写「未识别」，不猜。卡面由六节变七节。",
     "changes": [
-      "**预读判型全篇扫**：`brief.py` 疑似文档类型判定改为扫全文，不再只扫前 2 万字——超长件里「本院认为」「判决如下」等特征词出现在中后段时，此前会漏判为「未能判定」。",
-      "**抽样降级口径不变**：正文超 3 万字仍只取「前 3000 字＋标题骨架＋末 1200 字」并明写「未通读全文」；判型全篇扫不影响降级与摘要范围。",
-      "冒烟 3.68 组新增反向用例：特征词只放 2 万字之后仍须命中「民事判决书」——锁住全篇扫行为，防回退。"
+      "**卡面新增「二、主题与主体」**：`brief.py` 新增 `extract_title()`（样式标题 → 首行短文本 → 文件名兜底，跳过「第一章／第一条」式编号行）与 `extract_parties()`（20+ 角色词表，「甲方（采购方）：」括号说明与「（以下简称“乙方”）」尾部自动截掉）。",
+      "**表格当事人补盲**：当事人用两列表格列示（「甲方 ｜ 某某公司」）是常见写法，段落正则扫不到；docx 的表格单元格也参与当事人抽取。**表格文字不计入体量**——体量口径按段落算，不顺手改口径。",
+      "**抽不出就明写**：未识别到当事人时卡面写「未识别……可能以表格列示或在页眉/扫描层，请确认主体双方」，不猜；判决书按原告／被告列示，合同按甲方／乙方列示。",
+      "**卡面六节→七节**：后续节号顺延（三体量／四骨架／五类型／六范围／七摘要）；SKILL.md 卡面表、门禁 `check_brief_card()`、冒烟 3.69 锚点同步；摘要「谁与谁」改为直接取卡面第二节，不另行推断。"
     ],
     "download_page": "https://github.com/asktai/doc-compliance-review/releases",
     "files": {
-      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.40.4/doc-compliance-review_v3.40.4_20261124.skill",
-      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.40.4/doc-compliance-review_v3.40.4_20261124.zip"
+      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.41.0/doc-compliance-review_v3.41.0_20261124.skill",
+      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.41.0/doc-compliance-review_v3.41.0_20261124.zip"
     }
   },
   "history": [
+    {
+      "version": "v3.41.0",
+      "date": "2026-11-24",
+      "summary": "**预读卡补主题与主体**：卡面新增第二节「主题与主体」——文档标题（取正文标题，退文件名）与当事人逐方列示（甲方／乙方／原告／被告等「角色：名称」，段落与表格两路扫描）；抽不出时明写「未识别」，不猜。卡面由六节变七节。",
+      "changes": [
+        "**卡面新增「二、主题与主体」**：`brief.py` 新增 `extract_title()`（样式标题 → 首行短文本 → 文件名兜底，跳过「第一章／第一条」式编号行）与 `extract_parties()`（20+ 角色词表，「甲方（采购方）：」括号说明与「（以下简称“乙方”）」尾部自动截掉）。",
+        "**表格当事人补盲**：当事人用两列表格列示（「甲方 ｜ 某某公司」）是常见写法，段落正则扫不到；docx 的表格单元格也参与当事人抽取。**表格文字不计入体量**——体量口径按段落算，不顺手改口径。",
+        "**抽不出就明写**：未识别到当事人时卡面写「未识别……可能以表格列示或在页眉/扫描层，请确认主体双方」，不猜；判决书按原告／被告列示，合同按甲方／乙方列示。",
+        "**卡面六节→七节**：后续节号顺延（三体量／四骨架／五类型／六范围／七摘要）；SKILL.md 卡面表、门禁 `check_brief_card()`、冒烟 3.69 锚点同步；摘要「谁与谁」改为直接取卡面第二节，不另行推断。"
+      ],
+      "download_page": "https://github.com/asktai/doc-compliance-review/releases",
+      "files": {
+        "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.41.0/doc-compliance-review_v3.41.0_20261124.skill",
+        "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.41.0/doc-compliance-review_v3.41.0_20261124.zip"
+      }
+    },
     {
       "version": "v3.40.4",
       "date": "2026-11-24",
@@ -1156,5 +1173,5 @@
   ],
   "_维护说明": "出包后请同步更新本文件（latest 段与 history）。真源是 SKILL.md 的 version 与 VERSION.md 的沿革；本文件是'对外公布的清单'，须与真源一致，否则使用者会被引向旧版。",
   "schema": 1,
-  "version": "3.40.4"
+  "version": "3.41.0"
 }

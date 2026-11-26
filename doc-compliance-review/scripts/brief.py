@@ -170,7 +170,19 @@ def docx_struct(path):
             images = len(doc.inline_shapes)
         except Exception:
             images = 0
-        return rows, {"tables": tables, "images": images, "reader": "python-docx"}
+        # 表格文字只供当事人抽取用（v3.41.0）：「甲方 ｜ 某某公司」两列表格是最常见的
+        # 当事人写法之一，段落正则扫不到。**不计入体量**——体量口径按段落算，
+        # 表格是否计入是另一件事，不在这里顺手改口径。
+        table_lines = []
+        for tb in doc.tables:
+            for row in tb.rows:
+                cells = [(c.text or "").strip() for c in row.cells]
+                if len(cells) >= 2 and cells[0] and cells[1]:
+                    table_lines.append("%s：%s" % (cells[0], cells[1]))
+                elif cells and cells[0]:
+                    table_lines.append(cells[0])
+        return rows, {"tables": tables, "images": images, "reader": "python-docx",
+                      "table_lines": table_lines}
     except Exception:
         pass
 
@@ -192,7 +204,20 @@ def docx_struct(path):
             rows.append({"text": txt, "style": "", "level": lvl})
         tables = xml.count("<w:tbl>")
         images = len(re.findall(r"<w:drawing>|<w:pict>", xml))
-        return rows, {"tables": tables, "images": images, "reader": "ooxml"}
+        # 表格行同样提取（与 python-docx 分支同口径，只供当事人抽取）
+        table_lines = []
+        for tbl in re.findall(r"<w:tbl>.*?</w:tbl>", xml, re.S):
+            for tr in re.findall(r"<w:tr[ >].*?</w:tr>", tbl, re.S):
+                cells = []
+                for tc in re.findall(r"<w:tc>.*?</w:tc>", tr, re.S):
+                    t = "".join(re.findall(r"<w:t[^>]*>(.*?)</w:t>", tc, re.S))
+                    cells.append(re.sub(r"<[^>]+>", "", t).strip())
+                if len(cells) >= 2 and cells[0] and cells[1]:
+                    table_lines.append("%s：%s" % (cells[0], cells[1]))
+                elif cells and cells[0]:
+                    table_lines.append(cells[0])
+        return rows, {"tables": tables, "images": images, "reader": "ooxml",
+                      "table_lines": table_lines}
     except Exception as e:                                     # noqa: BLE001
         return rows, {"tables": 0, "images": 0, "reader": "failed: %s" % e}
 
@@ -260,6 +285,83 @@ def band(chars):
     return "超长"
 
 
+# ── 当事人识别（v3.41.0）────────────────────────────────
+# 律师第一眼看的是「谁跟谁、什么合同」，此前卡面只有体量/骨架，主体方要靠人翻正文。
+# 角色词表按实务常见写法收；「甲方（采购方）：」这类括号说明要吞掉。
+PARTY_ROLES = ("甲方", "乙方", "丙方", "丁方",
+               "委托方", "受托方", "委托人", "受托人", "委托单位", "受托单位",
+               "发包方", "承包方", "发包人", "承包人",
+               "出租方", "承租方", "出租人", "承租人",
+               "买方", "卖方", "需方", "供方", "采购方", "供应方", "采购人", "供应商",
+               "借款人", "贷款人", "出借人", "保证人", "担保人", "债权人", "债务人",
+               "用人单位", "劳动者", "员工", "公司", "单位",
+               "原告", "被告", "上诉人", "被上诉人", "申请人", "被申请人",
+               "答辩人", "第三人", "反诉原告", "反诉被告")
+PARTY_RE = re.compile(
+    r"(?P<role>" + "|".join(sorted(PARTY_ROLES, key=len, reverse=True)) + r")"
+    r"\s*(?:[（(【\[]\s*[^）)】\]\n]{0,12}\s*[）)】\]])?"     # 甲方（采购方）／甲方(买方) 的括号说明
+    r"\s*[：:]\s*"
+    r"(?P<name>[^\n，,；;。|｜]{2,50})"
+)
+# 姓名后常跟「（以下简称"甲方"）」——截掉，只留名称本体
+PARTY_TAIL_RE = re.compile(r"[（(【\[]\s*(?:以下简称|下称|简称|以下简称称)[^）)】\]]*[）)】\]]")
+
+
+def extract_parties(text):
+    """按「角色：名称」抽取当事人，保序去重。返回 [(角色, 名称), ...]。
+
+    事实抽取，不做判断：抽到几方写几方；抽不到返回空表，由上层明写未识别。
+    """
+    out, seen = [], set()
+    for m in PARTY_RE.finditer(text or ""):
+        role = m.group("role")
+        name = PARTY_TAIL_RE.sub("", m.group("name")).strip().strip("：: 　")
+        name = name.strip("“”\"' ")
+        if not name or len(name) > 40:
+            continue
+        # 同角色只留第一次；同名不同角色（如既是甲方又是保证人）保留
+        key = (role, name)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append((role, name))
+        if len(out) >= 8:          # 卡面列到 8 方足够，多是无意义重复
+            break
+    return out
+
+
+def extract_title(rows, body, path):
+    """文档标题：先信样式标题，再信首行短文本，最后退回文件名。
+
+    章／条编号开头的行（「第一章 总则」「第一条 …」）不是文档标题，跳过——
+    否则骨架首条会被当成标题，卡面写成「预读卡 · 第一章 总则」。
+    """
+    for r in rows:
+        t = (r.get("text") or "").strip()
+        if not t or len(t) > 40:
+            continue
+        if CN_CHAPTER_RE.match(t) or CN_SECTION_RE.match(t) or CN_ARTICLE_RE.match(t):
+            continue
+        if r.get("level") in (0, 1):
+            return t
+    for line in (body or "").splitlines():
+        s = line.strip()
+        if not s or len(s) > 40:
+            continue
+        if CN_CHAPTER_RE.match(s) or CN_SECTION_RE.match(s) or CN_ARTICLE_RE.match(s):
+            continue
+        # 标题一般不带句读；带句号/逗号的多半是正文首句
+        if any(ch in s for ch in "。；;，,"):
+            continue
+        if s.endswith("：") or s.endswith(":"):
+            continue
+        return s
+    if path:
+        stem = os.path.splitext(os.path.basename(path))[0]
+        return stem
+    return ""
+
+
 def build(path=None, text=None, threshold=SAMPLE_THRESHOLD):
     """产出预读数据。`path` 与 `text` 二选一；路径优先。"""
     info = {"source": path or "(inline)", "degraded": [], "structure_missing": []}
@@ -301,6 +403,13 @@ def build(path=None, text=None, threshold=SAMPLE_THRESHOLD):
 
     stats = analyse_text(body)
     info["band"] = band(stats["chars_nonblank"])
+    info["doc_title"] = extract_title(rows, body, path)
+    # 当事人：段落优先，表格补盲（表格文字只进这一处，不进体量、不进骨架）
+    party_src = body
+    tlines = struct.get("table_lines") or []
+    if tlines:
+        party_src = body + "\n" + "\n".join(tlines)
+    info["parties"] = extract_parties(party_src)
 
     # —— 标题骨架 ——
     heads = []
@@ -401,7 +510,22 @@ def render(info):
         out.append("| 页数 | %d |" % info["pages"])
     out.append("")
 
-    out.append("**二、体量**（字数＝非空白字符数，同 Word「字符数(不计空格)」）")
+    out.append("**二、主题与主体**")
+    out.append("")
+    out.append("| 项 | 值 |")
+    out.append("|---|---|")
+    title = (info.get("doc_title") or "").strip()
+    out.append("| 文档标题 | %s |" % (title if title else "—（未取到标题，请以文件名与正文为准）"))
+    parties = info.get("parties") or []
+    if parties:
+        for role, name in parties:
+            out.append("| %s | %s |" % (role, name))
+    else:
+        out.append("| 当事人 | 未识别到「甲方：」「乙方：」等当事人条款——"
+                   "可能以表格列示或在页眉/扫描层，请确认主体双方 |")
+    out.append("")
+
+    out.append("**三、体量**（字数＝非空白字符数，同 Word「字符数(不计空格)」）")
     out.append("")
     out.append("| 项 | 值 |")
     out.append("|---|---|")
@@ -415,7 +539,7 @@ def render(info):
     out.append("| 体量档 | %s |" % info["band"])
     out.append("")
 
-    out.append("**三、结构骨架**")
+    out.append("**四、结构骨架**")
     out.append("")
     heads = info.get("headings") or []
     major = [h for h in heads if h["level"] <= 2]
@@ -436,7 +560,7 @@ def render(info):
                        % (len(minor), _clip(minor[0]["text"], 22), _clip(minor[-1]["text"], 22)))
     out.append("")
 
-    out.append("**四、疑似文档类型**")
+    out.append("**五、疑似文档类型**")
     out.append("")
     if info["type_score"] == 0:
         out.append("> 未能判定——特征词一个都没命中。请输入时告诉我它是什么。")
@@ -450,7 +574,7 @@ def render(info):
             out.append("- ⚠ 首选与次选只差一词，**不作判定**——请确认是哪一类。")
     out.append("")
 
-    out.append("**五、预读范围**")
+    out.append("**六、预读范围**")
     out.append("")
     out.append("- %s" % info["coverage"])
     if info["sampled"]:

@@ -3054,6 +3054,43 @@ def main():
         o3 = b3.stdout or ""
         check("预读卡：判型全篇扫——特征词只在 2 万字后仍命中",
               b3.returncode == 0 and "民事判决书" in o3, head_lines(o3))
+        # 主题与主体（v3.41.0）：标题取正文标题、当事人取「角色：名称」——律师第一眼看这个
+        try:
+            from docx import Document as _DocP
+            dp = os.path.join(work, "brief-parties.docx")
+            _d = _DocP()
+            _d.add_heading("技术服务合同", 0)
+            _d.add_paragraph("甲方：晶云科技（广东）有限公司")
+            _d.add_paragraph("乙方（受托方）：广州某某人力资源服务有限公司（以下简称“乙方”）")
+            _d.add_paragraph("第一条 乙方为甲方提供技术服务。")
+            _d.save(dp)
+            b4 = run([PY, os.path.join(HERE, "brief.py"), dp])
+            o4 = b4.stdout or ""
+            check("预读卡：标题与当事人进卡（甲方／乙方，括号说明与「以下简称」须截掉）",
+                  b4.returncode == 0 and "二、主题与主体" in o4
+                  and "技术服务合同" in o4 and "晶云科技（广东）有限公司" in o4
+                  and "广州某某人力资源服务有限公司" in o4 and "以下简称" not in o4,
+                  head_lines(o4))
+            # 当事人以两列表格列示——常见写法，段落正则扫不到，须走表格补盲
+            dt = os.path.join(work, "brief-parties-table.docx")
+            _t = _DocP()
+            _t.add_heading("采购合同", 0)
+            _tb = _t.add_table(rows=2, cols=2)
+            _tb.cell(0, 0).text = "甲方"
+            _tb.cell(0, 1).text = "某某科技有限公司"
+            _tb.cell(1, 0).text = "乙方"
+            _tb.cell(1, 1).text = "某某设备有限公司"
+            _t.add_paragraph("第一条 甲方向乙方采购设备一批。")
+            _t.save(dt)
+            b5 = run([PY, os.path.join(HERE, "brief.py"), dt])
+            o5 = b5.stdout or ""
+            check("预读卡：当事人以表格列示也能抽出（两列表格补盲）",
+                  b5.returncode == 0 and "某某科技有限公司" in o5
+                  and "某某设备有限公司" in o5, head_lines(o5))
+        except ImportError:
+            # 项数守恒：跳过也要占位两条，不能因缺依赖少条目（快档 SKIP 的同一原则）
+            check("预读卡：标题与当事人进卡（本机缺 python-docx，记跳过）", True, "SKIP")
+            check("预读卡：当事人以表格列示也能抽出（本机缺 python-docx，记跳过）", True, "SKIP")
         # JSON 契约：下游（清单预填）要吃这份结构
         jp = os.path.join(work, "brief.json")
         run([PY, os.path.join(HERE, "brief.py"), lp, "--json", jp])
@@ -3079,8 +3116,8 @@ def main():
               bool(bt) and "未纳入预读" in bt, "brief_text %d 字" % len(bt))
 
         sk = open(os.path.join(os.path.dirname(HERE), "SKILL.md"), encoding="utf-8").read()
-        check("摘要：卡面第六节在（拒绝时不留白，有地方写未生成）",
-              "| 六、摘要 |" in sk, "卡面六节")
+        check("摘要：卡面第七节在（拒绝时不留白，有地方写未生成）",
+              "| 七、摘要 |" in sk, "卡面七节")
         check("摘要：三种落位齐（出／不出但照审／连正文也不提交）",
               all(x in sk for x in ("未生成：你选择不出摘要",
                                     "未生成：涉密件未提交模型",
