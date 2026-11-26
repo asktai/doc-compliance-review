@@ -3,22 +3,38 @@
   "product": "文档合规审查助手AI合同",
   "skill_id": "doc-compliance-review",
   "latest": {
-    "version": "3.41.0",
+    "version": "3.42.0",
     "date": "2026-11-24",
-    "summary": "**预读卡补主题与主体**：卡面新增第二节「主题与主体」——文档标题（取正文标题，退文件名）与当事人逐方列示（甲方／乙方／原告／被告等「角色：名称」，段落与表格两路扫描）；抽不出时明写「未识别」，不猜。卡面由六节变七节。",
+    "summary": "**预读卡补痕迹与关键要素**：新增「一、文件与痕迹」（作者／改者／时间、未接受修订、批注、密级水印、文档保护、Word 页数）与「三、关键要素」（疑似金额／期限、空白待填、条款编号缺号重号、附件引用、敏感信息数量、引用法规）；卡面由七节变八节，全部只抽取不判断。",
     "changes": [
-      "**卡面新增「二、主题与主体」**：`brief.py` 新增 `extract_title()`（样式标题 → 首行短文本 → 文件名兜底，跳过「第一章／第一条」式编号行）与 `extract_parties()`（20+ 角色词表，「甲方（采购方）：」括号说明与「（以下简称“乙方”）」尾部自动截掉）。",
-      "**表格当事人补盲**：当事人用两列表格列示（「甲方 ｜ 某某公司」）是常见写法，段落正则扫不到；docx 的表格单元格也参与当事人抽取。**表格文字不计入体量**——体量口径按段落算，不顺手改口径。",
-      "**抽不出就明写**：未识别到当事人时卡面写「未识别……可能以表格列示或在页眉/扫描层，请确认主体双方」，不猜；判决书按原告／被告列示，合同按甲方／乙方列示。",
-      "**卡面六节→七节**：后续节号顺延（三体量／四骨架／五类型／六范围／七摘要）；SKILL.md 卡面表、门禁 `check_brief_card()`、冒烟 3.69 锚点同步；摘要「谁与谁」改为直接取卡面第二节，不另行推断。"
+      "**「一、文件与痕迹」**：`brief.py` 新增 `docx_meta()`——读 docProps 取作者／最后修改人／创建与修改时间／Word 属性页数；数 `w:ins`／`w:del` 报**未接受修订**并明写「脚本读到的是含插入、不含删除的文本，与定稿可能不同」；数批注；扫页眉页脚与 VML 水印的**密级字样**（机密／草案／内部等，直接影响涉密门）；读 settings.xml 报文档保护。",
+      "**「三、关键要素」**：疑似金额（¥ 与人民币大写两种写法）／疑似期限（只认「自…起至…止」完整区间）／**空白待填处数**（连续下划线、空括号、XXX，附前 3 处片段）／**条款编号缺号与重号**（只认段落开头的「第X条」，正文引用不算）／附件引用数／**个人敏感信息数量**（身份证／手机／银行卡／邮箱，**只报数量不列原文**——卡面会被转交）／引用法律法规清单。",
+      "**红线不变**：第三节全部标「机器抽取，须以正文核对」，金额不写「偏低」、编号断裂不写「漏了必备条款」——事实与判断分家。",
+      "卡面七节→**八节**：一文件与痕迹／二主题与主体／三关键要素／四体量／五骨架／六类型／七范围／八摘要；SKILL.md 卡面表、门禁 `check_brief_card()`／`check_brief_summary_gate()`、冒烟 3.69 锚点同步，冒烟 3.68 组补「修订痕迹／关键要素一站抽取／敏感信息只报数量」三条用例。"
     ],
     "download_page": "https://github.com/asktai/doc-compliance-review/releases",
     "files": {
-      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.41.0/doc-compliance-review_v3.41.0_20261124.skill",
-      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.41.0/doc-compliance-review_v3.41.0_20261124.zip"
+      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.42.0/doc-compliance-review_v3.42.0_20261124.skill",
+      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.42.0/doc-compliance-review_v3.42.0_20261124.zip"
     }
   },
   "history": [
+    {
+      "version": "v3.42.0",
+      "date": "2026-11-24",
+      "summary": "**预读卡补痕迹与关键要素**：新增「一、文件与痕迹」（作者／改者／时间、未接受修订、批注、密级水印、文档保护、Word 页数）与「三、关键要素」（疑似金额／期限、空白待填、条款编号缺号重号、附件引用、敏感信息数量、引用法规）；卡面由七节变八节，全部只抽取不判断。",
+      "changes": [
+        "**「一、文件与痕迹」**：`brief.py` 新增 `docx_meta()`——读 docProps 取作者／最后修改人／创建与修改时间／Word 属性页数；数 `w:ins`／`w:del` 报**未接受修订**并明写「脚本读到的是含插入、不含删除的文本，与定稿可能不同」；数批注；扫页眉页脚与 VML 水印的**密级字样**（机密／草案／内部等，直接影响涉密门）；读 settings.xml 报文档保护。",
+        "**「三、关键要素」**：疑似金额（¥ 与人民币大写两种写法）／疑似期限（只认「自…起至…止」完整区间）／**空白待填处数**（连续下划线、空括号、XXX，附前 3 处片段）／**条款编号缺号与重号**（只认段落开头的「第X条」，正文引用不算）／附件引用数／**个人敏感信息数量**（身份证／手机／银行卡／邮箱，**只报数量不列原文**——卡面会被转交）／引用法律法规清单。",
+        "**红线不变**：第三节全部标「机器抽取，须以正文核对」，金额不写「偏低」、编号断裂不写「漏了必备条款」——事实与判断分家。",
+        "卡面七节→**八节**：一文件与痕迹／二主题与主体／三关键要素／四体量／五骨架／六类型／七范围／八摘要；SKILL.md 卡面表、门禁 `check_brief_card()`／`check_brief_summary_gate()`、冒烟 3.69 锚点同步，冒烟 3.68 组补「修订痕迹／关键要素一站抽取／敏感信息只报数量」三条用例。"
+      ],
+      "download_page": "https://github.com/asktai/doc-compliance-review/releases",
+      "files": {
+        "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.42.0/doc-compliance-review_v3.42.0_20261124.skill",
+        "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.42.0/doc-compliance-review_v3.42.0_20261124.zip"
+      }
+    },
     {
       "version": "v3.41.0",
       "date": "2026-11-24",
@@ -1173,5 +1189,5 @@
   ],
   "_维护说明": "出包后请同步更新本文件（latest 段与 history）。真源是 SKILL.md 的 version 与 VERSION.md 的沿革；本文件是'对外公布的清单'，须与真源一致，否则使用者会被引向旧版。",
   "schema": 1,
-  "version": "3.41.0"
+  "version": "3.42.0"
 }

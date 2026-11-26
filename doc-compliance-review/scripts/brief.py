@@ -362,6 +362,232 @@ def extract_title(rows, body, path):
     return ""
 
 
+# ── 文件痕迹（v3.42.0）────────────────────────────────────
+# 律师审合同前必须先回答的三件事：这份是谁改过的（修订／批注）、
+# 我读到的是不是最终稿（未接受修订会让脚本读到的正文≠任何人看到的定稿）、
+# 有没有密级标记（直接决定能不能提交模型）。
+MARKS_KW = ("机密", "秘密", "内部资料", "内部", "草案", "草稿", "送审稿", "征求意见稿",
+            "不得外传", "禁止外传", "Confidential", "DRAFT", "Draft", "INTERNAL")
+
+
+def docx_meta(path):
+    """读 docx 的属性与痕迹：作者、改者、时间、页数、修订、批注、密级、保护。"""
+    out = {}
+    try:
+        import zipfile
+        with zipfile.ZipFile(path) as z:
+            names = z.namelist()
+            if "docProps/core.xml" in names:
+                x = z.read("docProps/core.xml").decode("utf-8", "ignore")
+                for key, tag in (("author", "creator"), ("last_by", "lastModifiedBy"),
+                                 ("created", "created"), ("modified", "modified"),
+                                 ("revision", "revision")):
+                    m = re.search(r"<%s[^>]*>(.*?)</%s>" % (tag, tag), x, re.S)
+                    out[key] = (m.group(1).strip() if m else "")
+                for k in ("created", "modified"):
+                    if out.get(k):
+                        out[k] = out[k][:10]
+            if "docProps/app.xml" in names:
+                x = z.read("docProps/app.xml").decode("utf-8", "ignore")
+                m = re.search(r"<Pages>(\d+)</Pages>", x)
+                out["pages"] = int(m.group(1)) if m else None
+            out["comments"] = 0
+            if "word/comments.xml" in names:
+                x = z.read("word/comments.xml").decode("utf-8", "ignore")
+                out["comments"] = len(re.findall(r"<w:comment[ >]", x))
+            x = z.read("word/document.xml").decode("utf-8", "ignore")
+            out["ins"] = len(re.findall(r"<w:ins[ >]", x))
+            out["del"] = len(re.findall(r"<w:del[ >]", x))
+            if "word/settings.xml" in names:
+                sx = z.read("word/settings.xml").decode("utf-8", "ignore")
+                m = re.search(r"<w:documentProtection[^>]*w:enforcement=\"(1|true)\"", sx)
+                out["protected"] = bool(m)
+            marks = []
+            for n in names:
+                if not re.match(r"word/(header|footer)\d*\.xml$", n):
+                    continue
+                hx = z.read(n).decode("utf-8", "ignore")
+                txt = re.sub(r"<[^>]+>", " ", hx)
+                txt += " " + " ".join(re.findall(r'string="([^"]{2,20})"', hx))  # VML 水印文字在属性里
+                for kw in MARKS_KW:
+                    if kw in txt and kw not in marks:
+                        marks.append(kw)
+            out["marks"] = marks
+    except Exception as e:                                     # noqa: BLE001
+        out["error"] = str(e)
+    return out
+
+
+# ── 关键要素（v3.42.0）───────────────────────────────────
+# 全部是「抽取」，不是「判断」：金额写疑似值、期限写原文区间、空白写处数、编号写缺号。
+# 一个字的评价都不写——那是审查环节的事。
+BLANK_RE = re.compile(r"_{3,}|＿{2,}|[（(]\s{2,}[）)]|X{3,}|×{3,}|＿{4,}")
+
+
+def find_blanks(body):
+    """空白待填：连续下划线／空括号／XXX。返回 (总处数, 前 3 处片段)。"""
+    hits, snips = 0, []
+    for line in (body or "").splitlines():
+        if not line.strip():
+            continue
+        n = len(BLANK_RE.findall(line))
+        if n:
+            hits += n
+            if len(snips) < 3:
+                snips.append(_clip(line.strip(), 28))
+    return hits, snips
+
+
+CN_DIGIT = {"零": 0, "〇": 0, "一": 1, "二": 2, "三": 3, "四": 4, "五": 5,
+            "六": 6, "七": 7, "八": 8, "九": 9}
+
+
+def cn2int(s):
+    """中文数字转整数（支持「十二」「二十三」「一百零五」）。只认条款编号量级，超 999 返 None。"""
+    s = (s or "").strip()
+    if not s:
+        return None
+    if s.isdigit():
+        return int(s)
+    total, cur = 0, 0
+    for ch in s:
+        if ch in CN_DIGIT:
+            cur = CN_DIGIT[ch]
+        elif ch == "十":
+            total += (cur or 1) * 10
+            cur = 0
+        elif ch == "百":
+            total += (cur or 1) * 100
+            cur = 0
+        else:
+            return None
+    total += cur
+    return total if 0 < total < 1000 else None
+
+
+ARTICLE_LINE_RE = re.compile(r"^第\s*([一二三四五六七八九十百零〇\d]+)\s*条")
+
+
+def article_check(body):
+    """条款编号连续性：只认**段落开头**的「第X条」（正文引用「依据第三条第2款」不算）。
+
+    返回 dict：total／missing／dup。纯形态事实，不推断条款内容。
+    """
+    nums = []
+    for line in (body or "").splitlines():
+        m = ARTICLE_LINE_RE.match(line.strip())
+        if not m:
+            continue
+        n = cn2int(m.group(1))
+        if n:
+            nums.append(n)
+    if not nums:
+        return {"total": 0, "missing": [], "dup": []}
+    seen, dup = set(), []
+    for n in nums:
+        if n in seen and n not in dup:
+            dup.append(n)
+        seen.add(n)
+    mx = max(seen)
+    missing = [i for i in range(1, mx + 1) if i not in seen]
+    return {"total": len(nums), "missing": missing, "dup": dup}
+
+
+AMOUNT_RE = re.compile(r"(?:人民币|RMB|￥|¥)\s*([0-9][0-9,，]*(?:\.\d{1,2})?)\s*(万|亿)?")
+CN_AMOUNT_RE = re.compile(r"人民币\s*([零壹贰叁肆伍陆柒捌玖拾佰仟万亿]{2,}[元角分整]{0,2})")
+
+
+def find_amounts(body):
+    """疑似金额：只列出现过的值，不判哪个是合同总价。返回 [(显示串, 次数, 首次位置上下文)]。"""
+    counts = {}
+    order = []
+    for m in AMOUNT_RE.finditer(body or ""):
+        val = m.group(1).replace("，", "").replace(",", "")
+        unit = m.group(2) or ""
+        try:
+            shown = "¥%s%s" % ("{:,}".format(float(val)).rstrip("0").rstrip(".") if "." in val
+                               else "{:,}".format(int(val)), unit)
+        except ValueError:
+            shown = "%s%s" % (val, unit)
+        if shown not in counts:
+            counts[shown] = 0
+            order.append(shown)
+        counts[shown] += 1
+    for m in CN_AMOUNT_RE.finditer(body or ""):
+        shown = "人民币%s" % m.group(1)
+        if shown not in counts:
+            counts[shown] = 0
+            order.append(shown)
+        counts[shown] += 1
+    return [(k, counts[k]) for k in order[:5]]
+
+
+TERM_RE = re.compile(
+    r"(?:自|从)\s*(\d{4}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日)\s*(?:起)?\s*(?:至|到)\s*"
+    r"(\d{4}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日)\s*止?")
+
+
+def find_terms(body):
+    """疑似期限：只认「自X年X月X日起至X年X月X日止」的完整区间，返回 [(区间, 次数)]。"""
+    counts, order = {}, []
+    for m in TERM_RE.finditer(body or ""):
+        a = re.sub(r"\s+", "", m.group(1))
+        b = re.sub(r"\s+", "", m.group(2))
+        k = "%s 至 %s" % (a, b)
+        if k not in counts:
+            counts[k] = 0
+            order.append(k)
+        counts[k] += 1
+    return [(k, counts[k]) for k in order[:3]]
+
+
+PII_RULES = (("身份证号", r"(?<!\d)\d{17}[\dXx](?!\d)"),
+             ("手机号", r"(?<!\d)1[3-9]\d{9}(?!\d)"),
+             ("银行卡号", r"(?<!\d)\d{16,19}(?!\d)"),
+             ("邮箱", r"[\w.+-]+@[\w-]+\.[A-Za-z]{2,}"))
+
+
+def pii_counts(body):
+    """疑似个人敏感信息**只报数量、不列原文**——卡面本身会被转交，列原文等于二次泄露。"""
+    text = body or ""
+    out = []
+    idm = list(re.finditer(PII_RULES[0][1], text))
+    out.append((PII_RULES[0][0], len(idm)))
+    # 身份证占位后再数银行卡，避免 18 位身份证被同时算成卡号
+    buf = list(text)
+    for m in idm:
+        for i in range(m.start(), m.end()):
+            buf[i] = " "
+    t2 = "".join(buf)
+    for name, pat in PII_RULES[1:]:
+        out.append((name, len(re.findall(pat, t2))))
+    return out
+
+
+LAW_RE = re.compile(r"《([^》\n]{2,30})》")
+
+
+def law_cites(body):
+    """正文引用的法律法规：按出现次数排序，列前 5 部。"""
+    counts, order = {}, []
+    for m in LAW_RE.finditer(body or ""):
+        k = m.group(1).strip()
+        if k not in counts:
+            counts[k] = 0
+            order.append(k)
+        counts[k] += 1
+    order.sort(key=lambda k: -counts[k])
+    return [(k, counts[k]) for k in order[:5]]
+
+
+ATTACH_RE = re.compile(r"附件\s*[一二三四五六七八九十\d]|详见附件|见附件|附件[：:]")
+
+
+def attachment_refs(body):
+    """正文对附件的引用次数（附件本身是否随附，预读无法判断，只报引用）。"""
+    return len(ATTACH_RE.findall(body or ""))
+
+
 def build(path=None, text=None, threshold=SAMPLE_THRESHOLD):
     """产出预读数据。`path` 与 `text` 二选一；路径优先。"""
     info = {"source": path or "(inline)", "degraded": [], "structure_missing": []}
@@ -410,6 +636,21 @@ def build(path=None, text=None, threshold=SAMPLE_THRESHOLD):
     if tlines:
         party_src = body + "\n" + "\n".join(tlines)
     info["parties"] = extract_parties(party_src)
+
+    # —— 文件痕迹与关键要素（v3.42.0）——
+    is_docx = bool(path) and info.get("format") == "zip-office" \
+        and (info.get("ext") or "").lower() in (".docx", ".dotx", ".docm", ".dotm")
+    info["meta"] = docx_meta(path) if is_docx else {}
+    if not info.get("pages") and (info["meta"].get("pages") or 0) > 0:
+        info["pages"] = info["meta"]["pages"]
+        info["pages_from"] = "docx"
+    info["blanks"] = find_blanks(body)
+    info["article_check"] = article_check(body)
+    info["amounts"] = find_amounts(body)
+    info["terms"] = find_terms(body)
+    info["pii"] = pii_counts(body)
+    info["laws"] = law_cites(body)
+    info["attach_refs"] = attachment_refs(body)
 
     # —— 标题骨架 ——
     heads = []
@@ -499,7 +740,8 @@ def render(info):
 
     fmt = info.get("format") or "?"
     size = info.get("size") or 0
-    out.append("**一、文件**")
+    meta = info.get("meta") or {}
+    out.append("**一、文件与痕迹**")
     out.append("")
     out.append("| 项 | 值 |")
     out.append("|---|---|")
@@ -507,7 +749,31 @@ def render(info):
     out.append("| 大小 | %.1f KB |" % (size / 1024.0))
     out.append("| SHA-256（前 16 位） | `%s` |" % info.get("sha256_16", ""))
     if info.get("pages"):
-        out.append("| 页数 | %d |" % info["pages"])
+        if info.get("pages_from") == "docx":
+            out.append("| 页数 | %d（Word 属性所记，实际排版可能差 1–2 页） |" % info["pages"])
+        else:
+            out.append("| 页数 | %d |" % info["pages"])
+    if meta:
+        who = " ／ ".join([x for x in (meta.get("author"), meta.get("last_by")) if x])
+        when = " ／ ".join([x for x in (meta.get("created"), meta.get("modified")) if x])
+        if who:
+            out.append("| 作者／最后修改人 | %s |" % who)
+        if when:
+            out.append("| 创建／最后修改 | %s |" % when)
+        ins, dele = meta.get("ins") or 0, meta.get("del") or 0
+        if ins or dele:
+            out.append("| **修订痕迹** | **未接受修订：插入 %d 处／删除 %d 处**——"
+                       "脚本读到的是「含插入、不含删除」的文本，与你看到的定稿可能不同；"
+                       "审前宜先接受或确认修订 |" % (ins, dele))
+        else:
+            out.append("| 修订痕迹 | 无未接受修订 |")
+        if meta.get("comments"):
+            out.append("| 批注 | %d 条（批注内容未纳入预读） |" % meta["comments"])
+        if meta.get("marks"):
+            out.append("| **密级／水印** | **检出「%s」字样**——提交模型前请先核涉密门 |"
+                       % "」「".join(meta["marks"][:4]))
+        if meta.get("protected"):
+            out.append("| 文档保护 | 已限制编辑 |")
     out.append("")
 
     out.append("**二、主题与主体**")
@@ -525,7 +791,60 @@ def render(info):
                    "可能以表格列示或在页眉/扫描层，请确认主体双方 |")
     out.append("")
 
-    out.append("**三、体量**（字数＝非空白字符数，同 Word「字符数(不计空格)」）")
+    # —— 关键要素：全部是抽取不是判断，值前一律写「疑似」——
+    out.append("**三、关键要素**（机器抽取，均须以正文核对；此处不作判断）")
+    out.append("")
+    out.append("| 项 | 值 |")
+    out.append("|---|---|")
+    amts = info.get("amounts") or []
+    if amts:
+        out.append("| 疑似金额 | %s |" % "；".join("%s（%d 处）" % (k, c) for k, c in amts))
+    else:
+        out.append("| 疑似金额 | 未抽到「人民币／¥＋数字」形式——请自行确认标的额 |")
+    terms = info.get("terms") or []
+    if terms:
+        out.append("| 疑似期限 | %s |" % "；".join("%s（%d 处）" % (k, c) for k, c in terms))
+    else:
+        out.append("| 疑似期限 | 未抽到「自…起至…止」完整区间——请自行确认合同期 |")
+    nb, snips = info.get("blanks") or (0, [])
+    if nb:
+        out.append("| **空白待填** | **%d 处**%s |"
+                   % (nb, "：" + "；".join(snips) if snips else ""))
+    else:
+        out.append("| 空白待填 | 未检出连续下划线／空括号 |")
+    ac = info.get("article_check") or {}
+    if ac.get("total"):
+        if ac.get("missing") or ac.get("dup"):
+            bits = []
+            if ac.get("missing"):
+                bits.append("缺第 %s 条" % "、".join(str(x) for x in ac["missing"][:8]))
+            if ac.get("dup"):
+                bits.append("第 %s 条重号" % "、".join(str(x) for x in ac["dup"][:8]))
+            out.append("| 条款编号 | 共 %d 条｜**%s**（改稿常见，逐条审时须核对） |"
+                       % (ac["total"], "；".join(bits)))
+        else:
+            out.append("| 条款编号 | 共 %d 条，编号连续 |" % ac["total"])
+    else:
+        out.append("| 条款编号 | 未抽到「第X条」式编号（可能用「一、」「1.1」或在表格内） |")
+    ar = info.get("attach_refs") or 0
+    if ar:
+        out.append("| 附件引用 | 正文引用 **%d 处**——本次只收到 1 份文件，附件是否随附请确认 |" % ar)
+    else:
+        out.append("| 附件引用 | 未见「附件」引用 |")
+    pii = info.get("pii") or []
+    if any(c for _, c in pii):
+        out.append("| 疑似个人敏感信息 | %s（**只报数量，不列原文**） |"
+                   % "／".join("%s %d" % (k, c) for k, c in pii))
+    else:
+        out.append("| 疑似个人敏感信息 | 未检出身份证号／手机号／银行卡号／邮箱 |")
+    laws = info.get("laws") or []
+    if laws:
+        out.append("| 引用法律法规 | %s |" % "；".join("《%s》%d 处" % (k, c) for k, c in laws))
+    else:
+        out.append("| 引用法律法规 | 未抽到《》式引用 |")
+    out.append("")
+
+    out.append("**四、体量**（字数＝非空白字符数，同 Word「字符数(不计空格)」）")
     out.append("")
     out.append("| 项 | 值 |")
     out.append("|---|---|")
@@ -539,7 +858,7 @@ def render(info):
     out.append("| 体量档 | %s |" % info["band"])
     out.append("")
 
-    out.append("**四、结构骨架**")
+    out.append("**五、结构骨架**")
     out.append("")
     heads = info.get("headings") or []
     major = [h for h in heads if h["level"] <= 2]
@@ -560,7 +879,7 @@ def render(info):
                        % (len(minor), _clip(minor[0]["text"], 22), _clip(minor[-1]["text"], 22)))
     out.append("")
 
-    out.append("**五、疑似文档类型**")
+    out.append("**六、疑似文档类型**")
     out.append("")
     if info["type_score"] == 0:
         out.append("> 未能判定——特征词一个都没命中。请输入时告诉我它是什么。")
@@ -574,7 +893,7 @@ def render(info):
             out.append("- ⚠ 首选与次选只差一词，**不作判定**——请确认是哪一类。")
     out.append("")
 
-    out.append("**六、预读范围**")
+    out.append("**七、预读范围**")
     out.append("")
     out.append("- %s" % info["coverage"])
     if info["sampled"]:

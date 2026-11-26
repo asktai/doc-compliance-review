@@ -3091,6 +3091,56 @@ def main():
             # 项数守恒：跳过也要占位两条，不能因缺依赖少条目（快档 SKIP 的同一原则）
             check("预读卡：标题与当事人进卡（本机缺 python-docx，记跳过）", True, "SKIP")
             check("预读卡：当事人以表格列示也能抽出（本机缺 python-docx，记跳过）", True, "SKIP")
+        # 文件痕迹与关键要素（v3.42.0）：修订／页数／金额／期限／空白／编号断裂／敏感信息计数
+        try:
+            from docx import Document as _DocQ
+            from docx.oxml import OxmlElement as _El
+            from docx.oxml.ns import qn as _qn
+            dq = os.path.join(work, "brief-elements.docx")
+            _q = _DocQ()
+            _q.add_heading("技术服务合同", 0)
+            _q.add_paragraph("甲方：晶云科技（广东）有限公司")
+            _q.add_paragraph("乙方：广州某某人力资源服务有限公司")
+            _q.add_paragraph("服务期自 2026 年 1 月 1 日起至 2026 年 12 月 31 日止。")
+            _q.add_paragraph("服务费总计人民币 8,798 元。")
+            _q.add_paragraph("签约日期：____年__月__日；签署地点：__________。")
+            _q.add_paragraph("联系人手机 13800138000，账户 6222021234567890123。")
+            _q.add_paragraph("第一条 定义")
+            _q.add_paragraph("第二条 付款")
+            _q.add_paragraph("第四条 违约")
+            _p = _q.add_paragraph()
+            _r = _p.add_run("乙方应于每月 5 日前提交进度报告。")
+            _ins = _El("w:ins")
+            _ins.set(_qn("w:id"), "901")
+            _ins.set(_qn("w:author"), "张三")
+            _p._p.append(_ins)
+            _ins.append(_r._r)
+            _p2 = _q.add_paragraph()
+            _dr = _El("w:del")
+            _dr.set(_qn("w:id"), "902")
+            _rr = _El("w:r")
+            _dt = _El("w:delText")
+            _dt.text = "原年度报告义务"
+            _rr.append(_dt)
+            _dr.append(_rr)
+            _p2._p.append(_dr)
+            _q.save(dq)
+            b6 = run([PY, os.path.join(HERE, "brief.py"), dq])
+            o6 = b6.stdout or ""
+            check("预读卡：修订痕迹进卡且声明「与定稿可能不同」（读到的正文≠任何人看到的定稿）",
+                  b6.returncode == 0 and "修订痕迹" in o6 and "插入 1 处" in o6
+                  and "与你看到的定稿可能不同" in o6, head_lines(o6))
+            check("预读卡：关键要素一站抽到（金额／期限／空白待填／条款缺号）",
+                  "疑似金额" in o6 and "¥8,798" in o6 and "2026年1月1日 至 2026年12月31日" in o6
+                  and "空白待填" in o6 and "缺第 3 条" in o6, head_lines(o6))
+            check("预读卡：敏感信息只报数量、不列原文（卡面会被转交，列原文＝二次泄露）",
+                  "手机号 1" in o6 and "银行卡号 1" in o6
+                  and "13800138000" not in o6 and "6222021234567890123" not in o6,
+                  "手机／卡号数量在、原文不在")
+        except ImportError:
+            check("预读卡：修订痕迹进卡（本机缺 python-docx，记跳过）", True, "SKIP")
+            check("预读卡：关键要素一站抽到（本机缺 python-docx，记跳过）", True, "SKIP")
+            check("预读卡：敏感信息只报数量（本机缺 python-docx，记跳过）", True, "SKIP")
         # JSON 契约：下游（清单预填）要吃这份结构
         jp = os.path.join(work, "brief.json")
         run([PY, os.path.join(HERE, "brief.py"), lp, "--json", jp])
@@ -3116,8 +3166,8 @@ def main():
               bool(bt) and "未纳入预读" in bt, "brief_text %d 字" % len(bt))
 
         sk = open(os.path.join(os.path.dirname(HERE), "SKILL.md"), encoding="utf-8").read()
-        check("摘要：卡面第七节在（拒绝时不留白，有地方写未生成）",
-              "| 七、摘要 |" in sk, "卡面七节")
+        check("摘要：卡面第八节在（拒绝时不留白，有地方写未生成）",
+              "| 八、摘要 |" in sk, "卡面八节")
         check("摘要：三种落位齐（出／不出但照审／连正文也不提交）",
               all(x in sk for x in ("未生成：你选择不出摘要",
                                     "未生成：涉密件未提交模型",
