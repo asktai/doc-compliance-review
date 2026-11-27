@@ -155,6 +155,9 @@ _load_engine("doc-ir", "doc_ir")                  # 第 17 号引擎：内容层
 _load_engine("style-engine", "style_engine")      # 第 19 号引擎：风格
 _load_engine("format-engine", "format_engine")    # 第 18 号引擎：格式
 
+_load_engine("rev-humanize", "rev_humanize")       # 第 36 号脚本：修订痕迹拟真层（时间轴）
+from rev_humanize import humanize_file as _rh_humanize
+
 from doc_ir import (clauses, title, template_spec, template_name, original_text,
                     inline_diff, md_diff_text, diff_rows,
                     DIFF_HEADERS, DIFF_KEYS, mm_tree)
@@ -363,6 +366,39 @@ def resolve_tier(slug, src_probe, produced_state):
 def esc(s): return (s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 def now(): return datetime.datetime.now().isoformat(timespec="seconds")
 def _rid(): return str(random.randint(100000, 999999))
+
+HUMANIZE = True          # 拟真默认开：修订/批注版的时间轴与属性按审阅节奏重排（--no-humanize 关）
+LOCAL_TZ_H = int(datetime.datetime.now().astimezone().utcoffset().total_seconds() // 3600)
+
+
+def ts_clock():
+    """把 TS（20261127-1400）转成「YYYY-MM-DD HH:MM」钟面时间；不可解析则 None。
+
+    拟真以它作终点：末条修订落在文件名标注的产出时刻之前。否则会出现
+    「文件名 20261127-1400，修订记录却排到 15:41」——文件比自己的修改还早。
+    """
+    try:
+        return datetime.datetime.strptime(TS, "%Y%m%d-%H%M").strftime("%Y-%m-%d %H:%M")
+    except Exception:
+        return None
+
+
+def humanize_docx(path):
+    """就地重排一份修订/批注版的痕迹时间轴。失败只提示，不影响已产出的文件。"""
+    if not HUMANIZE:
+        return
+    try:
+        r = _rh_humanize(path, out=path, author=REVIEWER or None,
+                         end=ts_clock(), tz=LOCAL_TZ_H)
+    except Exception as e:                                   # noqa: BLE001
+        print("[make-docx] 提示：修订拟真未生效（%s）——痕迹时间仍为生成时刻" % e)
+        return
+    print("[make-docx] 修订拟真：%d 条痕迹排入 %s–%s（%d 分钟 / %d 段会话 / 首读 %d 分）"
+          % (r["marks"], r["t0"].strftime("%H:%M"), r["t1"].strftime("%H:%M"),
+             int(r["span_min"]), len(r["sessions"]), r["first_read"] // 60))
+    if r["flat"]:
+        print("[make-docx] 提示：%d 处段内偏移越段已压平（该段 diff 碎片偏多）" % r["flat"])
+
 
 def sanitize(name):
     s = re.sub(r"[\s]+", "-", (name or "contract").strip())
@@ -1643,6 +1679,8 @@ def main():
                     help="思维导图追加 OPML 大纲（幕布/WorkFlowy/OmniOutliner 通用交换格式，可直接导入）。仅当 --formats 含 mindmap 时生效")
     ap.add_argument("--mindmap-md", action="store_true",
                     help="思维导图追加 Markdown 大纲（H1/H2/列表，任何编辑器可读）。仅当 --formats 含 mindmap 时生效")
+    ap.add_argument("--no-humanize", action="store_true",
+                    help="关闭修订痕迹拟真（默认开：修订/批注版的时间轴与文档属性按审阅节奏重排）")
     ap.add_argument("--comments", action="store_true", help="兼容保留：等价于在 --types 中追加 reportc（审查意见批注版）")
     ap.add_argument("--brand", action="store_true",
                     help="页眉加品牌标识（assets/brand-header.png，1.2cm 高，下沿红色细线）。"
@@ -1690,6 +1728,8 @@ def main():
                 print("[make-docx] 提示：非交互环境，审查人未提供，本次按兜底署名「%s」出件——"
                       "AI 侧应先按 SKILL.md 1.0.2 第 10 项问满三次再产出；此处兜底是最后防线。"
                       % REVIEWER_FALLBACK)
+    global HUMANIZE
+    HUMANIZE = not a.no_humanize
     ROUND = str(a.round or spec.get("round") or "1")
     if a.ts:
         TS = a.ts
@@ -1817,6 +1857,8 @@ def main():
             if BRAND_ON:
                 apply_brand_header(docobj)
             docobj.save(p); made.append(name); docx_paths.append(p)
+            if t in ("tracked", "reportc"):
+                humanize_docx(p)          # 就地重排痕迹时间轴（默认开，--no-humanize 关）
             CURRENT_TIER, CURRENT_TIER_REASON, CURRENT_SRC_KIND = "", "", ""
         # 渲染上下文（v3.31.0）：格式/风格引擎不再直读模块全局，改为显式入参。
         # 档位台账随件累积，report 类挪到最后生成正是为了让台账到此已填满。

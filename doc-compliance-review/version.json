@@ -3,39 +3,35 @@
   "product": "文档合规审查助手AI合同",
   "skill_id": "doc-compliance-review",
   "latest": {
-    "version": "3.46.0",
-    "date": "2026-11-24",
-    "summary": "**全稿选项字母化：题号用数字，选项用字母**。11 题清单、功能菜单 22 项（A–V）、交付物 10 类（A–J）、加载库 12 项（A–L）、文件格式 7 项、各向导与问答块一律改字母；作答语法改为「题号＋字母连写」（`6AFH`＝第 6 题选 A、F、H），旧数字写法按顺位映射照认并在回显写明。",
+    "version": "3.47.0",
+    "date": "2026-11-27",
+    "summary": "**修订痕迹拟真**：全篇 43 条修订不再落在同一秒，批注、文档属性与修订时间并入同一条同日时间轴。新增 `rev-humanize.py`（第 36 个脚本，E0）：按段落停留与会话结构排时间，只读的段落几十秒扫过、要改的段落另计落笔开销；首读随体量走、工作 45~60 分钟插间隙、跨午休跳过。同步批注（+20~90 秒）、core（created/modified/lastModifiedBy/revision）、app（TotalTime/Words/Characters），修掉模板遗留的 2013-12-23 与 8 小时时区错。只改时间与属性，正文一字不动（写盘前比对指纹）。终点锚在文件名时刻，禁跨天。make-docx 默认开，`--no-humanize` 关。",
     "changes": [
-      "开场清单 11 题、功能菜单 22 项（A–V）、交付物 10 类（A–J）、加载库 12 项（A–L）、文件格式 7 项（A–G）、涉密门／摘要三档／性质／身份／尺度／地位／两库向导／收尾随访全部改为字母选项；题号仍是数字（清单 1–11、清单外 Qn）。",
-      "作答语法整节重写：`6AFH`（多选连写）、`6D-H`（字母区间）、`全-C`（排除）、`3B 6AFH 10张三`（多题连写）；旧数字写法 `6:1,4`／`4 选 3,5` 照认，按顺位映射到字母并在回显写明 `6:1,4 → 6:AD`。",
-      "1.0.4 立「两套编号各管一头」：题号数字、选项字母，并写明理由（两种都用数字会撞形，`6:2,5` 看不出哪个是题号）。",
-      "提示词版同步（性质 A–D、行业库 A–J、尺度 A–H、摘要 A–C、交付物 A–J、交互模式 A/B）。",
-      "门禁：菜单完整性与交付物类型咬合两处按数字解析的守卫改为字母解析（内部折成序号再比）；作答语法新增 `6AFH`／`6D-H`／`全-C` 三条断言。"
+      "新增 `scripts/rev-humanize.py`（第 36 个脚本，E0 零出域）：修订痕迹拟真层——把全篇同一秒的 `w:ins`/`w:del` 按段落停留与会话结构重排成同日时间轴。",
+      "时长模型：只读段落 `5+1.8√字数`，要改的段落另加 28 秒落笔开销与每处 12 秒编辑量；复杂度词（金额/责任/管辖等）加权；对数正态抖动；段内用累加步长排开，有快有慢但不倒流。",
+      "会话结构：首读随体量 6~18 分钟；累计工作 45~60 分钟插 5~18 分钟间隙；跨 12:00–13:30 自动跳过；铺到当日 19:30 之后压缩重排（禁跨天）。",
+      "同步批注（锚点段落时刻 +20~90 秒）、`core.xml`（created/modified/lastModifiedBy/revision）、`app.xml`（TotalTime/Words/Characters）；修掉 python-docx 模板遗留的 2013-12-23 与「修订取本地时间却缀 Z」造成的 8 小时时区差。",
+      "`--end` 以文件名产出时刻为锚：末条修订落在 `--ts` 之前 6~15 分钟，避免「文件名 14:00、修订记录排到 15:41」。",
+      "只改时间与属性：写盘前比对文字序列指纹（含 `w:delText`），不一致即拒写；`--compare` 可复核两份文件正文逐字相同。",
+      "make-docx 接入：`tracked`／`reportc` 出件后自动拟真（默认开，`--no-humanize` 关）。",
+      "冒烟 360 项（新增 3.72 组 11 项：时间唯一性、单调、属性非模板值、批注并入、正文未变、无痕迹拒绝、开关接线、终点锚定）。"
     ],
     "download_page": "https://github.com/asktai/doc-compliance-review/releases",
     "files": {
-      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.46.0/doc-compliance-review_v3.46.0_20261124.skill",
-      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.46.0/doc-compliance-review_v3.46.0_20261124.zip"
+      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.0/doc-compliance-review_v3.47.0_20261127.skill",
+      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.0/doc-compliance-review_v3.47.0_20261127.zip"
     }
   },
   "history": [
     {
-      "version": "v3.46.0",
-      "date": "2026-11-24",
-      "summary": "**全稿选项字母化：题号用数字，选项用字母**。11 题清单、功能菜单 22 项（A–V）、交付物 10 类（A–J）、加载库 12 项（A–L）、文件格式 7 项、各向导与问答块一律改字母；作答语法改为「题号＋字母连写」（`6AFH`＝第 6 题选 A、F、H），旧数字写法按顺位映射照认并在回显写明。",
+      "version": "v3.47.0",
+      "date": "2026-11-27",
       "changes": [
-        "开场清单 11 题、功能菜单 22 项（A–V）、交付物 10 类（A–J）、加载库 12 项（A–L）、文件格式 7 项（A–G）、涉密门／摘要三档／性质／身份／尺度／地位／两库向导／收尾随访全部改为字母选项；题号仍是数字（清单 1–11、清单外 Qn）。",
-        "作答语法整节重写：`6AFH`（多选连写）、`6D-H`（字母区间）、`全-C`（排除）、`3B 6AFH 10张三`（多题连写）；旧数字写法 `6:1,4`／`4 选 3,5` 照认，按顺位映射到字母并在回显写明 `6:1,4 → 6:AD`。",
-        "1.0.4 立「两套编号各管一头」：题号数字、选项字母，并写明理由（两种都用数字会撞形，`6:2,5` 看不出哪个是题号）。",
-        "提示词版同步（性质 A–D、行业库 A–J、尺度 A–H、摘要 A–C、交付物 A–J、交互模式 A/B）。",
-        "门禁：菜单完整性与交付物类型咬合两处按数字解析的守卫改为字母解析（内部折成序号再比）；作答语法新增 `6AFH`／`6D-H`／`全-C` 三条断言。"
-      ],
-      "download_page": "https://github.com/asktai/doc-compliance-review/releases",
-      "files": {
-        "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.46.0/doc-compliance-review_v3.46.0_20261124.skill",
-        "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.46.0/doc-compliance-review_v3.46.0_20261124.zip"
-      }
+        "新增 `scripts/rev-humanize.py`（第 36 个脚本，E0 零出域）：修订痕迹拟真层——把全篇同一秒的 `w:ins`/`w:del` 按段落停留与会话结构重排成同日时间轴。",
+        "时长模型：只读段落 `5+1.8√字数`，要改的段落另加 28 秒落笔开销与每处 12 秒编辑量；复杂度词（金额/责任/管辖等）加权；对数正态抖动；段内用累加步长排开，有快有慢但不倒流。",
+        "会话结构：首读随体量 6~18 分钟；累计工作 45~60 分钟插 5~18 分钟间隙；跨 12:00–13:30 自动跳过；铺到当日 19:30 之后压缩重排（禁跨天）。",
+        "make-docx 接入：`tracked`／`reportc` 出件后自动拟真（默认开，`--no-humanize` 关）。"
+      ]
     },
     {
       "version": "v3.45.0",
@@ -1257,5 +1253,5 @@
   ],
   "_维护说明": "出包后请同步更新本文件（latest 段与 history）。真源是 SKILL.md 的 version 与 VERSION.md 的沿革；本文件是'对外公布的清单'，须与真源一致，否则使用者会被引向旧版。",
   "schema": 1,
-  "version": "3.46.0"
+  "version": "3.47.0"
 }

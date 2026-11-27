@@ -3319,6 +3319,107 @@ def main():
     except Exception as e:
         check("交互双模式自检", False, repr(e))
 
+    # --- 3.72 修订痕迹拟真（时间轴）---
+    print("\n[3.72] 修订痕迹拟真（时间轴）")
+    try:
+        from docx import Document as _HDoc
+        from docx.oxml import OxmlElement as _HOE
+        from docx.oxml.ns import qn as _hqn
+        import zipfile as _hzf
+        hp = os.path.join(work, "humanize-src.docx")
+        _h = _HDoc()
+        _h.add_heading("技术服务合同", 0)
+        for _i in range(1, 9):
+            _p = _h.add_paragraph("第%s条 乙方应于收到款项后五个工作日内交付成果并完成验收。"
+                                  % "一二三四五六七八"[_i - 1])
+            _ins = _HOE("w:ins")
+            _ins.set(_hqn("w:id"), str(900 + _i))
+            _ins.set(_hqn("w:author"), "张三")
+            _ins.set(_hqn("w:date"), "2026-11-27T02:00:00Z")   # 8 条全同一秒＝待修的破绽
+            _r = _HOE("w:r"); _t = _HOE("w:t")
+            _t.text = "；逾期交付的，按日万分之五支付违约金"
+            _r.append(_t); _ins.append(_r); _p._p.append(_ins)
+        # 挂一条真批注：python-docx 的 add_comment 不接受 date，写的是当前时刻——
+        # 不接管这一处，修订时间拉长后批注会孤零零留在「生成那一秒」。
+        _first = _h.paragraphs[1]
+        if _first.runs:
+            _h.add_comment(_first.runs[0], text="建议明确验收标准与不合格的处理方式",
+                           author="张三", initials="ZS")
+        _h.save(hp)
+
+        ho = os.path.join(work, "humanize-out.docx")
+        hb = run([PY, os.path.join(HERE, "rev-humanize.py"), hp, "-o", ho,
+                  "--start", "2026-11-27 09:00", "--seed", "7"])
+        _ho_out = hb.stdout or ""
+        check("拟真：可执行并报出时间轴（退出码 0）",
+              hb.returncode == 0 and "时间轴" in _ho_out and "首读" in _ho_out,
+              head_lines(_ho_out))
+
+        _z = _hzf.ZipFile(ho)
+        _dts = re.findall(r'w:date="([^"]+)"', _z.read("word/document.xml").decode())
+        check("拟真：每条修订时间各不相同（不再是同一秒）",
+              len(_dts) == 8 and len(set(_dts)) == 8,
+              "%d 条／%d 个唯一值" % (len(_dts), len(set(_dts))))
+        check("拟真：时间单调递增（不许倒流）", _dts == sorted(_dts),
+              "首 %s 末 %s" % (_dts[0] if _dts else "?", _dts[-1] if _dts else "?"))
+        check("拟真：末条不早于首条且跨度非零（有节奏，不是同一刻）",
+              len(_dts) >= 2 and _dts[0] < _dts[-1],
+              "%s → %s" % (_dts[0], _dts[-1]))
+        _core = _z.read("docProps/core.xml").decode()
+        _app = _z.read("docProps/app.xml").decode()
+        check("拟真：created 已脱离 python-docx 模板值 2013-12-23",
+              "2013-12-23" not in _core,
+              (re.findall(r"<dcterms:created[^>]*>([^<]+)<", _core) or ["?"])[0])
+        check("拟真：TotalTime 与 Words 已按正文实算（不再是 0）",
+              re.search(r'<TotalTime>0</TotalTime>', _app) is None
+              and re.search(r'<Words>0</Words>', _app) is None,
+              "TotalTime=%s Words=%s" % (re.findall(r"<TotalTime>([^<]*)<", _app)[0],
+                                         re.findall(r"<Words>([^<]*)<", _app)[0]))
+        if "word/comments.xml" in _z.namelist():
+            _cts = re.findall(r'w:date="([^"]+)"',
+                              _z.read("word/comments.xml").decode())
+            # 判据：批注落在本次审阅的钟面窗口内（09:00–09:30），
+            # 而不是「现在」（脚本跑起来的那一刻）。批注锚在第一段，
+            # 早于第二段的首条修订是正常的，不能拿它跟首条修订比先后。
+            _ok_c = False
+            for _c in _cts:
+                try:
+                    _dt = (datetime.datetime.strptime(_c, "%Y-%m-%dT%H:%M:%SZ")
+                           + datetime.timedelta(hours=8))
+                except ValueError:
+                    continue
+                if _dt.strftime("%Y-%m-%d %H") in ("2026-11-27 09",):
+                    _ok_c = True
+            check("拟真：批注时间并入同一条时间轴（未留在生成那一秒）",
+                  bool(_cts) and _ok_c, "批注 %s" % (_cts[:2],))
+        else:
+            check("拟真：批注文件缺失——用例前提不成立", False, "应生成 comments.xml")
+        _z.close()
+
+        cb = run([PY, os.path.join(HERE, "rev-humanize.py"), ho, "--compare", hp])
+        check("拟真：正文逐字未变（含已删文字）——拟真层不许动内容",
+              cb.returncode == 0 and "逐字相同" in (cb.stdout or ""),
+              head_lines(cb.stdout))
+
+        _plain = os.path.join(os.path.dirname(HERE), "samples", "合同比对A版.docx")
+        if os.path.exists(_plain):
+            nb = run([PY, os.path.join(HERE, "rev-humanize.py"), _plain])
+            check("拟真：无修订痕迹的文件明确拒绝（退出码 1，不假装处理过）",
+                  nb.returncode == 1, "退出码 %s" % nb.returncode)
+
+        _mk = open(os.path.join(HERE, "make-docx.py"), encoding="utf-8").read()
+        check("拟真：make-docx 默认开、且有 --no-humanize 可关",
+              "HUMANIZE = True" in _mk and "--no-humanize" in _mk
+              and 't in ("tracked", "reportc")' in _mk,
+              "默认开＋--no-humanize＋仅修订/批注版")
+        check("拟真：以文件名产出时刻为终点（末条修订须早于文件命名时间）",
+              "ts_clock()" in _mk and "end=ts_clock()" in _mk,
+              "end=ts_clock() 已锚定文件名产出时刻")
+    except ImportError:
+        check("拟真：本机缺 python-docx，记跳过", True, "SKIP")
+    except Exception as e:                                     # noqa: BLE001
+        check("修订痕迹拟真自检", False, repr(e))
+
     # --- 3.5 版本与依赖（分发与落地成本）---
     print("\n[3.5] 版本与依赖")
     try:
