@@ -3,23 +3,40 @@
   "product": "文档合规审查助手AI合同",
   "skill_id": "doc-compliance-review",
   "latest": {
-    "version": "3.45.0",
+    "version": "3.46.0",
     "date": "2026-11-24",
-    "summary": "**审查尺度题选项改字母 a–h（仅此一题）**。该题基准 3 项＋侧重 5 项共用 1–8 连续编号，与题号 1–11 同形：模式 2 速记 `6:2,5,6` 看不出哪个是题号，数字 4 也易被读成基准第四档。改为基准 a–c、侧重 d–h，字母＝选项、数字＝题号一眼分开；其余 10 题保持数字，作答语法的数字主干（区间／排除／全默认）不动，另补「字母选项」一档。",
+    "summary": "**全稿选项字母化：题号用数字，选项用字母**。11 题清单、功能菜单 22 项（A–V）、交付物 10 类（A–J）、加载库 12 项（A–L）、文件格式 7 项、各向导与问答块一律改字母；作答语法改为「题号＋字母连写」（`6AFH`＝第 6 题选 A、F、H），旧数字写法按顺位映射照认并在回显写明。",
     "changes": [
-      "开场清单第 6 题改字母：基准 a 严苛／b 中性（默认）／c 宽松，侧重 d 合规底线加严／e 商务可行优先／f 格式与体例降级／g 涉外跨境／h 自定义；题干标明「本项用字母 a–h，其余 10 题用数字」。",
-      "1.6 审查尺度问答块同步字母，答法示例改为 `b`／`a,d`／`b,e,f`／`h 严苛但只挑付款与违约`。",
-      "1.0.4 作答语法新增「字母选项（仅第 6 题）」一档：`a,d`／`d-h`／`全-c` 均认；写明不得与数字在同一题混用，回数字时按顺位认并在回显里写明对应关系。",
-      "提示词版与 README 的尺度清单同步字母，避免「提示词版回 4、完整版无 4」的答法断层。",
-      "门禁：第 6 题须 a–c＋d–h、1.6 问答块须同套编号、不得残留「1 严苛／4 合规底线加严／8 自定义」旧数字；提示词版须同步改字母。冒烟补反向用例（改回数字须红）。"
+      "开场清单 11 题、功能菜单 22 项（A–V）、交付物 10 类（A–J）、加载库 12 项（A–L）、文件格式 7 项（A–G）、涉密门／摘要三档／性质／身份／尺度／地位／两库向导／收尾随访全部改为字母选项；题号仍是数字（清单 1–11、清单外 Qn）。",
+      "作答语法整节重写：`6AFH`（多选连写）、`6D-H`（字母区间）、`全-C`（排除）、`3B 6AFH 10张三`（多题连写）；旧数字写法 `6:1,4`／`4 选 3,5` 照认，按顺位映射到字母并在回显写明 `6:1,4 → 6:AD`。",
+      "1.0.4 立「两套编号各管一头」：题号数字、选项字母，并写明理由（两种都用数字会撞形，`6:2,5` 看不出哪个是题号）。",
+      "提示词版同步（性质 A–D、行业库 A–J、尺度 A–H、摘要 A–C、交付物 A–J、交互模式 A/B）。",
+      "门禁：菜单完整性与交付物类型咬合两处按数字解析的守卫改为字母解析（内部折成序号再比）；作答语法新增 `6AFH`／`6D-H`／`全-C` 三条断言。"
     ],
     "download_page": "https://github.com/asktai/doc-compliance-review/releases",
     "files": {
-      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.45.0/doc-compliance-review_v3.45.0_20261124.skill",
-      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.45.0/doc-compliance-review_v3.45.0_20261124.zip"
+      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.46.0/doc-compliance-review_v3.46.0_20261124.skill",
+      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.46.0/doc-compliance-review_v3.46.0_20261124.zip"
     }
   },
   "history": [
+    {
+      "version": "v3.46.0",
+      "date": "2026-11-24",
+      "summary": "**全稿选项字母化：题号用数字，选项用字母**。11 题清单、功能菜单 22 项（A–V）、交付物 10 类（A–J）、加载库 12 项（A–L）、文件格式 7 项、各向导与问答块一律改字母；作答语法改为「题号＋字母连写」（`6AFH`＝第 6 题选 A、F、H），旧数字写法按顺位映射照认并在回显写明。",
+      "changes": [
+        "开场清单 11 题、功能菜单 22 项（A–V）、交付物 10 类（A–J）、加载库 12 项（A–L）、文件格式 7 项（A–G）、涉密门／摘要三档／性质／身份／尺度／地位／两库向导／收尾随访全部改为字母选项；题号仍是数字（清单 1–11、清单外 Qn）。",
+        "作答语法整节重写：`6AFH`（多选连写）、`6D-H`（字母区间）、`全-C`（排除）、`3B 6AFH 10张三`（多题连写）；旧数字写法 `6:1,4`／`4 选 3,5` 照认，按顺位映射到字母并在回显写明 `6:1,4 → 6:AD`。",
+        "1.0.4 立「两套编号各管一头」：题号数字、选项字母，并写明理由（两种都用数字会撞形，`6:2,5` 看不出哪个是题号）。",
+        "提示词版同步（性质 A–D、行业库 A–J、尺度 A–H、摘要 A–C、交付物 A–J、交互模式 A/B）。",
+        "门禁：菜单完整性与交付物类型咬合两处按数字解析的守卫改为字母解析（内部折成序号再比）；作答语法新增 `6AFH`／`6D-H`／`全-C` 三条断言。"
+      ],
+      "download_page": "https://github.com/asktai/doc-compliance-review/releases",
+      "files": {
+        "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.46.0/doc-compliance-review_v3.46.0_20261124.skill",
+        "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.46.0/doc-compliance-review_v3.46.0_20261124.zip"
+      }
+    },
     {
       "version": "v3.45.0",
       "date": "2026-11-24",
@@ -1240,5 +1257,5 @@
   ],
   "_维护说明": "出包后请同步更新本文件（latest 段与 history）。真源是 SKILL.md 的 version 与 VERSION.md 的沿革；本文件是'对外公布的清单'，须与真源一致，否则使用者会被引向旧版。",
   "schema": 1,
-  "version": "3.45.0"
+  "version": "3.46.0"
 }

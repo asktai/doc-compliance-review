@@ -2233,7 +2233,7 @@ def _check_doc_consistency():
                     "只写基准会丢掉侧重这层" % (_pv, ln))
         # (1b) 尺度选项须与完整版同一套字母（v3.45.0）。完整版改了、提示词版没跟上，
         #      就是同一功能两套答法：用户照提示词版回「4」，完整版里 4 已经不存在。
-        if "d 合规底线加严" not in _pvt:
+        if "D 合规底线加严" not in _pvt:
             err("%s 的侧重清单仍未改字母——完整版第 6 题已是 d–h，两版答法必须一致" % _pv)
         if re.search(r"\*\*4 合规底线加严\*\*", _pvt):
             err("%s 仍留侧重数字写法「4 合规底线加严」——会出现"
@@ -2247,14 +2247,14 @@ def _check_doc_consistency():
                 "用户按习惯回多选会被当成一句话处理" % _pv)
         # (4) 默认交付物 ∩「本版做不出的」必须为空——默认就要求做一件做不到的事，
         #     是最难自察的矛盾：两句话隔了十几行，各看各的都对。
-        _md = re.search(r"不选则默认出\s*([0-9]+(?:\s*[、,]\s*[0-9]+)*)", _pvt)
+        _md = re.search(r"不选则默认出\s*([A-J](?:\s*[、,]\s*[A-J])*)", _pvt)
         _mc = re.search(r"本版确实做不出的[^\n]*", _pvt)
         if _md and _mc:
-            _dflt = set(re.findall(r"\d+", _md.group(1)))
-            _cant = set(re.findall(r"(\d+)\s*审查意见批注版", _mc.group(0)))
+            _dflt = set(re.findall(r"[A-J]", _md.group(1)))
+            _cant = set(re.findall(r"([A-J])\s*审查意见批注版", _mc.group(0)))
             _both = _dflt & _cant
             if _both:
-                err("%s 的默认交付物含本版做不出的第 %s 类——"
+                err("%s 的默认交付物含本版做不出的 %s 类——"
                     "默认项里不得出现做不到的类型" % (_pv, "、".join(sorted(_both))))
 
     if not bad and fm:
@@ -2506,11 +2506,11 @@ def _check_questionnaire_libraries():
         # 模式 2 速记「6:2,5,6」一眼看不出哪个是题号；数字 4 也容易被读成基准的第四档。
         # 只改这一题：字母＝选项、数字＝题号，一眼分开；其余题不动，作答语法的数字主干不碰。
         for must, why in (
-            ("a 严苛", "基准首档用字母 a（数字写法会与题号撞形）"),
-            ("b 中性（默认）", "基准默认档用字母 b"),
-            ("c 宽松", "基准第三档用字母 c"),
-            ("d 合规底线加严", "侧重首项接着基准排 d（不重新从 1 起，否则与基准撞号）"),
-            ("h 自定义", "侧重末项用字母 h"),
+            ("A 严苛", "基准首档用字母 A（数字写法会与题号撞形）"),
+            ("B 中性（默认）", "基准默认档用字母 B"),
+            ("C 宽松", "基准第三档用字母 C"),
+            ("D 合规底线加严", "侧重首项接着基准排 D（不重新从 1 起，否则与基准撞号）"),
+            ("H 自定义", "侧重末项用字母 H"),
         ):
             if must not in seg6:
                 err("开场清单第 6 题缺「%s」——%s" % (must, why))
@@ -2524,21 +2524,27 @@ def _check_questionnaire_libraries():
         err("1.6 找不到审查尺度问答块——两处编号必须成对改，缺一处就会留下旧写法")
     else:
         seg16 = sk[m16.start():m16.start() + 1200]
-        for must in ("a. 严苛", "c. 宽松", "d. 合规底线加严", "h. 自定义（须打字）"):
+        for must in ("A. 严苛", "C. 宽松", "D. 合规底线加严", "H. 自定义（须打字）"):
             if must not in seg16:
                 err("1.6 尺度问答块缺「%s」——与开场清单第 6 题不是同一套编号" % must)
         if re.search(r"(?m)^\s*1\. 严苛", seg16):
             err("1.6 尺度问答块仍是数字编号（「1. 严苛」）——本题已改字母，两处必须同一套")
     # 作答语法必须存在（降低打字难度的落地条款），否则「回数字即可」成了空话
-    for must in ("3-11", "全默认", "同上"):
+    for must in ("C-K", "全默认", "同上"):
         if must not in sk:
             err("缺少作答语法写法 `%s`——用户少打字的入口被删了" % must)
     # 第 6 题改字母后，作答语法必须专列「字母选项」一档：
     # 不写这行，用户回 `a,d`／`b,e,f` 会被当成无法解析而要求重答——改了编号却没给答法，
     # 等于把「少打字」变成「多一轮」。
-    if "字母选项（**仅第 6 题·审查尺度**）" not in sk:
-        err("作答语法缺「字母选项（仅第 6 题·审查尺度）」一档——第 6 题已改字母 a–h，"
-            "不写这行用户回 `a,d` 会被当成无效答案")
+    # 全稿字母化后（v3.46.0），作答语法必须给出「题号＋字母」的连写范例与区间写法：
+    # 不写「6AFH」这样的连写，用户只能回「6:2,5」这类旧式数字，等于没改。
+    for must, why in (
+        ("`6AFH`", "多选连写范例（题号＋字母，最省事的答法）"),
+        ("`6D-H`", "字母区间写法（连续多选）"),
+        ("`全-C`", "字母排除写法（反选）"),
+    ):
+        if must not in sk:
+            err("作答语法缺 %s——%s" % (must, why))
 
     # ---- 行业清单四处逐字一致（v3.32.2 加）----
     # 由来（用户实测报「建筑行业库没有显示出来」）：库文件九个齐全、配对完整、
@@ -2888,15 +2894,20 @@ def _check_menu_entries():
             "菜单完整性无从核对")
         return
     block = m.group(1)
-    nums = [int(x) for x in re.findall(r"(?m)^\s*(\d+)\.\s", block)]
-    if not nums:
-        err("0.5 菜单块里没解析出任何编号项（应形如「0. 背景资料录入」）")
+    # 选项字母化后（v3.46.0）：菜单项是 A、B、C…（数字留给题号），故按字母解析，
+    # 内部折算成 0 起序号，用于连续性、项数与去向核对。
+    _lets = re.findall(r"(?m)^\s*([A-Z])\.\s", block)
+    if not _lets:
+        err("0.5 菜单块里没解析出任何编号项（应形如「A. 背景资料录入」）")
         return
+    _AMAP = {chr(65 + i): i for i in range(26)}
+    nums = [_AMAP[c] for c in _lets]
     n = len(nums)
 
     # ① 连续、不重复
     if sorted(nums) != list(range(n)):
-        err("0.5 菜单编号不连续或有重复：%s（应为 0..%d）" % (nums, n - 1))
+        err("0.5 菜单编号不连续或有重复：%s（应为 A..%s）"
+            % ("".join(_lets), chr(64 + n)))
 
     # ② 声称的项数 = 实数
     mm = re.search(r"一次性列出\s*(\d+)\s*项", src)
@@ -2945,14 +2956,14 @@ def _check_menu_entries():
         return
     dest = set()
     for seg in dm.group(1).replace("**", "").split("；"):
-        sm = re.match(r"^\s*(\d+(?:[／/]\d+)*)\s*→", seg)
+        sm = re.match(r"^\s*([A-Z](?:[／/][A-Z])*)\s*→", seg)
         if sm:
             for x in re.split(r"[／/]", sm.group(1)):
-                dest.add(int(x))
+                dest.add(_AMAP[x])
     no_dest = sorted(set(nums) - dest)
     if no_dest:
         err("0.5 菜单第 %s 项没有去向（「去向」段里查不到该编号）——"
-            "只列不指路，用户点进去仍是死路" % "、".join(map(str, no_dest)))
+            "只列不指路，用户点进去仍是死路" % "、".join(chr(65 + i) for i in no_dest))
 
 
 def check_no_replacement_char():
@@ -4814,10 +4825,14 @@ def check_type_numbering():
     if not md or not sk:
         return
 
+    _A2N = {chr(65 + i): i + 1 for i in range(26)}
+
     def pairs(text, rx):
+        """抽「编号 → 类型名」。脚本文件头用数字、文档用字母 A–J（v3.46.0 字母化后），
+        两边都折成 1–10 再比对——比对的是**顺位是否同名**，不是字面是否同符。"""
         out = {}
         for n, name in re.findall(rx, text):
-            n = int(n)
+            n = _A2N[n.upper()] if n.upper() in _A2N else (int(n) if n.isdigit() else 0)
             if 1 <= n <= 10 and n not in out:
                 out[n] = name
         return out
@@ -4825,10 +4840,10 @@ def check_type_numbering():
     # 真源①：make-docx.py 文件头清单（`1) 修订版（首选）  2) 审查意见报告 …`）
     src_engine = pairs(md, r"(\d{1,2})\)\s*(修订版|审查意见报告|清洁版|红线标记修订版|审查意见批注版|原文脱敏版|原文照录版|文件比对报告|新旧比对|模板版)")
     # 真源②：SKILL 1.0.3 开场清单第 8 题（`1 修订版（默认） ｜ 2 审查意见报告 …`）
-    src_list = pairs(sk, r"(\d{1,2})\s+(修订版|审查意见报告|清洁版|红线标记修订版|审查意见批注版|原文脱敏版|原文照录版|文件比对报告|新旧比对|模板版)")
+    src_list = pairs(sk, r"([A-J])\s+(修订版|审查意见报告|清洁版|红线标记修订版|审查意见批注版|原文脱敏版|原文照录版|文件比对报告|新旧比对|模板版)")
     # 真源③：SKILL 第三节交付物清单（`2.  审查意见报告 —— …`）
     _m3 = re.search(r"```\s*\n(\s*【Qn · 交付物类型.*?)```", sk, re.S)
-    src_sec = pairs(_m3.group(1), r"(\d{1,2})\.\s+(修订版|审查意见报告|清洁版|红线标记修订版|审查意见批注版|原文脱敏版|原文照录版|文件比对报告|新旧比对|模板版)") if _m3 else {}
+    src_sec = pairs(_m3.group(1), r"([A-J])\.\s+(修订版|审查意见报告|清洁版|红线标记修订版|审查意见批注版|原文脱敏版|原文照录版|文件比对报告|新旧比对|模板版)") if _m3 else {}
 
     if len(src_engine) != 10:
         err("类型编号咬合：make-docx.py 文件头清单只解析出 %d 类（应为 10 类）——清单被改形" % len(src_engine))
