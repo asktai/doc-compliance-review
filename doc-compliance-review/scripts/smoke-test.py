@@ -3175,6 +3175,35 @@ def main():
               "三档落位文案")
         check("摘要：措辞口径在（说「提交模型」，不说「联网」）",
               "一律说「提交模型」" in sk, "措辞写死")
+
+        # ② 逐章精读的前提：素材必须按章分块——否则模型要逐章写，只能编
+        lp3 = os.path.join(work, "brief-chapters.txt")
+        with open(lp3, "w", encoding="utf-8") as f:
+            for ci in range(1, 5):
+                f.write("第%s章 测试章%d\n" % ("一二三四"[ci - 1], ci))
+                f.write("本章约定双方的权利义务与履行安排。" * 60 + "\n")
+        jp3 = os.path.join(work, "brief-chapters.json")
+        r3 = run([PY, os.path.join(HERE, "brief.py"), lp3, "--json", jp3])
+        dj3 = json.loads(open(jp3, encoding="utf-8").read()) if os.path.exists(jp3) else {}
+        chs3 = dj3.get("chapters") or []
+        bt3 = dj3.get("brief_text") or ""
+        check("摘要：素材按章分块（chapters 与块头一一对应）",
+              len(chs3) == 4 and bt3.count("【") == 4,
+              "章数 %d、块头 %d" % (len(chs3), bt3.count("【")))
+        check("摘要：卡面八节落到脚本输出（模型直接转 stdout 也不停在第七节）",
+              "**八、摘要**" in (r3.stdout or ""), "brief.py stdout")
+
+        # ③ 单章超长件不许谎称「全文」——截断就要写截断，写「全文」就是把没读的说成读了
+        lp4 = os.path.join(work, "brief-long-one.txt")
+        with open(lp4, "w", encoding="utf-8") as f:
+            f.write("第一条 甲方应于约定期限内支付价款。\n" * 3000)
+        jp4 = os.path.join(work, "brief-long-one.json")
+        run([PY, os.path.join(HERE, "brief.py"), lp4, "--json", jp4])
+        dj4 = json.loads(open(jp4, encoding="utf-8").read()) if os.path.exists(jp4) else {}
+        heads4 = [l for l in (dj4.get("brief_text") or "").splitlines() if l.startswith("【")]
+        check("摘要：单章超长件如实标截断（不谎称「全文」）",
+              bool(heads4) and all("未纳入预读" in h for h in heads4),
+              heads4[0] if heads4 else "无块头")
     except Exception as e:
         check("摘要出域确认自检", False, repr(e))
 

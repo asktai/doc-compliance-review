@@ -15,8 +15,9 @@
 三条红线
   · **摘要零判断**：预读卡只复述事实（这是什么、多大、几章、疑似何类），
     **不得出现风险评价、修改建议、合规结论**。混进判断会让人以为已经审过。
-  · **超长必降级**：正文超阈值（默认 3 万字）不假装通读——只取"结构树＋首段
-    ＋抽样章节＋末段"，并把 `coverage` 如实写进卡里。宁可说"只看了三章"。
+  · **超长必降级**：正文超阈值（默认 3 万字）不假装通读——**按章分块取材**
+    （每章标「全文／本章中段未纳入预读」），并把 `coverage` 如实写进卡里。
+    逐章精读摘要只许按块内可见内容写，看不见的中段一个字都不许编。
   · **抽不出就说抽不出**：无文字层、加密、格式不支持，一律明写缺失原因，
     不用猜测填空。
 
@@ -588,6 +589,71 @@ def attachment_refs(body):
     return len(ATTACH_RE.findall(body or ""))
 
 
+# ── 按章分块（v3.43.0：摘要改为逐章精读，素材必须按章给）────────────
+SAMPLE_BUDGET = 12000   # 超阈值时纳入素材的总字数预算
+MIN_CH_QUOTA = 300      # 每章最低配额；再低就概括不出东西
+
+
+def split_chapters(items):
+    """按章切块。items=[(text, level)]，level<=2 视为章级、开新章。
+
+    为什么要按章切：摘要改成「逐章概括」后，素材若还是「前 3000＋末 1200」，
+    中段整章都没进上下文——模型要逐章写，只能编。分块让每章都有可读的正文，
+    截断的章也明写截断，概括边界才有据。
+    """
+    chs, cur = [], {"title": "（全文·无章标题）", "level": 0, "lines": []}
+    for text, lvl in items:
+        t = (text or "").strip()
+        if not t:
+            continue
+        if lvl and lvl <= 2:
+            if cur["lines"] or cur["level"]:
+                chs.append(cur)
+            cur = {"title": t, "level": lvl, "lines": []}
+        else:
+            cur["lines"].append(t)
+    if cur["lines"] or cur["level"]:
+        chs.append(cur)
+    chs = [c for c in chs if c["lines"] or c["level"]]
+    out = []
+    for c in chs:
+        body = "\n".join(c["lines"])
+        out.append({"title": c["title"], "level": c["level"], "text": body,
+                    "chars": len(re.sub(r"\s", "", body))})
+    return out
+
+
+def chapter_blocks(chs, budget=SAMPLE_BUDGET, min_quota=MIN_CH_QUOTA, full=False):
+    """把章块拼成素材：每块标章号、章名、字数、是否全文。
+
+    超预算时按章均分配额，每章取「首 70%＋尾 30%」。中段丢掉的部分必须写明——
+    否则模型把「读了首尾」当「读了整章」，逐章概括就成了编。
+    """
+    n = len(chs) or 1
+    quota = 10 ** 9 if full else max(min_quota, budget // n)
+    blocks, truncated = [], 0
+    for i, c in enumerate(chs, 1):
+        t = c["text"]
+        if c["level"] == 0 and n == 1 and (full or len(t) <= quota):
+            head = "【全文 · 无章标题 ｜ %d 字 ｜ 全文】" % c["chars"]
+        elif len(t) <= quota:
+            head = "【第 %d/%d 章 · %s ｜ %d 字 ｜ 全文】" % (i, n, c["title"], c["chars"])
+        else:
+            h = int(quota * 0.7)
+            tail = quota - h
+            mid = max(0, c["chars"] - quota)
+            head = ("【第 %d/%d 章 · %s ｜ %d 字 ｜ 本章中段约 %d 字未纳入预读"
+                    "（取首约 %d＋尾约 %d）】" % (i, n, c["title"], c["chars"], mid, h, tail))
+            c["truncated"] = True
+            truncated += 1
+            blocks.append("%s\n%s\n……［本章中段约 %d 字未纳入预读］……\n%s"
+                          % (head, t[:h], mid, t[-tail:]))
+            continue
+        c["truncated"] = False
+        blocks.append("%s\n%s" % (head, t))
+    return "\n\n".join(blocks), truncated
+
+
 def build(path=None, text=None, threshold=SAMPLE_THRESHOLD):
     """产出预读数据。`path` 与 `text` 二选一；路径优先。"""
     info = {"source": path or "(inline)", "degraded": [], "structure_missing": []}
@@ -678,19 +744,33 @@ def build(path=None, text=None, threshold=SAMPLE_THRESHOLD):
     info["headings_by_level"] = {str(k): sum(1 for h in heads if h["level"] == k)
                                  for k in sorted({h["level"] for h in heads})}
 
-    # —— 抽样 ——
+    # —— 按章分块（v3.43.0：摘要逐章精读的素材来源）——
+    if rows:
+        items = [(r["text"], guess_level(r["text"], r.get("level"))) for r in rows]
+    else:
+        items = [(ln, guess_level(ln.strip(), None)) for ln in (body or "").splitlines()]
+    chs = split_chapters(items)
+    # 首块常是文档标题本身（「技术服务合同」），标成「首部」——否则摘要会把它当第 1 章
+    if chs and chs[0]["level"] <= 2 and info.get("doc_title") \
+            and chs[0]["title"].startswith(info["doc_title"][:12]):
+        chs[0]["title"] = "首部 · " + chs[0]["title"]
     n = stats["chars_nonblank"]
+    plain = len(chs) == 1 and chs[0]["level"] == 0
     if n > threshold:
+        text_block, n_trunc = chapter_blocks(chs)
         info["sampled"] = True
-        info["coverage"] = ("正文 %d 字超出抽样阈值 %d 字：只取「前 %d 字 ＋ 标题骨架 ＋ 末 %d 字」，"
-                            "**未通读全文**" % (n, threshold, HEAD_CHARS, TAIL_CHARS))
-        info["brief_text"] = (body[:HEAD_CHARS]
-                              + "\n……［中段 %d 字未纳入预读］……\n" % max(0, n - HEAD_CHARS - TAIL_CHARS)
-                              + body[-TAIL_CHARS:])
+        info["coverage"] = ("正文 %d 字超出抽样阈值 %d 字：按章分块取材（共 %d 章，"
+                            "%d 章截断），**未通读全文**"
+                            % (n, threshold, len(chs), n_trunc))
+        info["brief_text"] = text_block
     else:
         info["sampled"] = False
-        info["coverage"] = "全文 %d 字，已全部纳入预读" % n
-        info["brief_text"] = body
+        info["coverage"] = ("全文 %d 字，已全部纳入预读" % n) if plain else \
+                           ("全文 %d 字，已全部纳入预读（%d 章）" % (n, len(chs)))
+        info["brief_text"] = chapter_blocks(chs, full=True)[0]
+    info["chapters"] = [{"index": i, "title": c["title"], "level": c["level"],
+                         "chars": c["chars"], "truncated": bool(c.get("truncated"))}
+                        for i, c in enumerate(chs, 1)]
 
     top, second = guess_type(body)
     info["type"] = top["type"]
@@ -896,11 +976,20 @@ def render(info):
     out.append("**七、预读范围**")
     out.append("")
     out.append("- %s" % info["coverage"])
+    chs = info.get("chapters") or []
+    if len(chs) > 1:
+        out.append("- 分章块 **%d** 章（其中 %d 章正文被截断），摘要可按章逐条对应"
+                   % (len(chs), sum(1 for c in chs if c["truncated"])))
     if info["sampled"]:
         out.append("- 抽样件**不得**据此下「全文已看」的结论；要逐条审必须分批读全文。")
     out.append("")
     out.append("> 以上均为**可复算的事实**，不含审查判断、不含修改建议。"
                "风险与合规结论一律留到审查环节，按规则库出。")
+    out.append("")
+    out.append("**八、摘要**")
+    out.append("")
+    out.append("—（未生成：本节由模型按「逐章精读」口径填写；已选「出摘要」而此处仍为此行，"
+               "说明这一步漏了）")
     return "\n".join(out)
 
 
