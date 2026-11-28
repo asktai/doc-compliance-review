@@ -4874,6 +4874,57 @@ def check_type_numbering():
     info("类型编号咬合：make-docx 文件头 ↔ SKILL 1.0.3 清单 ↔ SKILL 第三节清单，10 类同号同名")
 
 
+def check_rules_mine_gate():
+    """口径归纳入库闸门守卫（v3.47.3 加）：「未确认不写」必须是机械的，不是漂亮话。
+
+    背景：v3.47.3 新增 rules-mine.py——AI 归纳口径、脚本守门，私密库写库
+    必须经使用者逐条确认。这类「 consent gate 」最容易被后续改动悄悄拆掉：
+    删一道判断、把默认改成自动入库、或让 preview 直接写库，都不会报错，
+    但红线已经破了。守卫从两侧咬合：SKILL 侧的口径 + 脚本侧的实现判据。
+    """
+    sk = _read(os.path.join(ROOT, "SKILL.md"))
+    py = _read(os.path.join(ROOT, "scripts", "rules-mine.py"))
+    if not sk or not py:
+        err("口径入库守卫：SKILL.md 或 rules-mine.py 缺失——归纳建议入库链路不完整")
+        return
+
+    # ① SKILL 侧：第二十五节须存在且写明「未确认不写」铁律 + W 项入口
+    if "## 二十五、口径归纳入库" not in sk:
+        err("口径入库守卫：SKILL.md 缺第二十五节「口径归纳入库」——W 项无口径可依")
+        return
+    if "未确认不写" not in sk or "归纳 ≠ 入库" not in sk:
+        err("口径入库守卫：第二十五节未写「未确认不写／归纳 ≠ 入库」铁律——"
+            "使用者会被误导以为归纳即入库")
+        return
+    if not re.search(r"^W\. 口径归纳入库", sk, re.M):
+        err("口径入库守卫：功能总菜单缺 W 项「口径归纳入库」入口")
+        return
+
+    # ② 脚本侧：六道闸门的关键判据必须还在（锚定代码，不只锚定文案）
+    #   拆掉任一道——哪怕只删一个 if——这里当场报红。
+    gates = [
+        ("令牌必需", r"无令牌.*必须先跑 preview"),
+        ("会话码校验", r"未含会话码"),
+        ("同意词校验", r"无同意词"),
+        ("空选校验", r"未选任何确认码"),
+        ("确认码校验", r"未含所选确认码"),
+        ("TOCTOU 防护", r"lib_sha|在预览后.*变更"),
+        ("预览不写库", r"绝不写 private|不写 private"),
+    ]
+    for name, rx in gates:
+        if not re.search(rx, py):
+            err("口径入库守卫：rules-mine.py 的「%s」判据已消失——"
+                "未确认不写的机械闸门被拆" % name)
+            return
+
+    # ③ preview 的令牌只落隔离目录，不得写进 private/（否则会被当规则加载或随包分发）
+    if not re.search(r"DCR_MINED_DIR|~/.dcr-mined|\.dcr-mined", py):
+        err("口径入库守卫：rules-mine.py 令牌目录未指向隔离目录——可能写进私有库或随包分发")
+        return
+
+    info("口径入库守卫：第二十五节＋W 入口齐备，rules-mine.py 六道闸门与隔离令牌目录均咬合")
+
+
 def main():
     ap = argparse.ArgumentParser(description="文档合规审查助手AI合同 · 结构与环境自检（Python 版，替代 check.ps1）")
     ap.add_argument("--sign", action="store_true", help="生成/刷新脚本完整性指纹")
@@ -4909,6 +4960,7 @@ def main():
         check_doc_number_caliber()
         _check_doc_consistency()
         check_type_numbering()
+        check_rules_mine_gate()
         _check_pseudo_controls()
         _check_menu_entries()
         check_compliance_scope()

@@ -2734,12 +2734,13 @@ def main():
         _skt = _skbak.decode("utf-8")
         _mm = re.search(r"【Q1 · 本技能功能 · 请单选[^\n]*\n(.*?)\n```", _skt, re.S)
         _blk = _mm.group(1) if _mm else ""
-        # 选项字母化后（v3.46.0）：菜单项编号是 A–V，数字只用于题号。
+        # 选项字母化后（v3.46.0）：菜单项编号是字母，数字只用于题号。
+        # v3.47.3 加 W 项「口径归纳入库」→ A–W 共 23 项。
         _lets = re.findall(r"(?m)^\s*([A-Z])\.\s", _blk)
         _idx = [ord(c) - 65 for c in _lets]
         # 编号连续是硬要求：跳号的话用户回「M」会打空，而菜单看上去毫无异样
-        check("功能菜单 22 项、编号 A–V 连续",
-              len(_idx) == 22 and _idx == list(range(22)),
+        check("功能菜单 23 项、编号 A–W 连续",
+              len(_idx) == 23 and _idx == list(range(23)),
               "实有 %d 项：%s" % (len(_idx), "".join(_lets)))
         # 七类曾漏掉（或从未有过入口）的能力必须在场——正面断言，缺一项即红
         _need = ["格式转换", "OCR", "结构化", "法规检索", "法规汇编", "引用核验", "公文写作", "合规咨询"]
@@ -3424,6 +3425,117 @@ def main():
         check("拟真：本机缺 python-docx，记跳过", True, "SKIP")
     except Exception as e:                                     # noqa: BLE001
         check("修订痕迹拟真自检", False, repr(e))
+
+    # --- 3.73 口径归纳入库闸门（v3.47.3：未确认不写，六道闸门 + 反向注入）---
+    print("\n[3.73] 口径归纳入库闸门（preview 不写库 / 六道拒绝 / TOCTOU / 注入）")
+    try:
+        import tempfile as _tf
+        _rm = _tf.mkdtemp(prefix="dcr-rmine-")
+        os.environ["DCR_MINED_DIR"] = os.path.join(_rm, "mined")
+        # 用一份临时技能副本跑 rules-mine.py，避免污染正式 private/；
+        # 复制脚本与 version.json 即可（脚本只依赖这两处）。
+        _rmskill = os.path.join(_rm, "skill")
+        os.makedirs(os.path.join(_rmskill, "scripts"), exist_ok=True)
+        for _f in ("rules-mine.py",):
+            shutil.copy2(os.path.join(HERE, _f), os.path.join(_rmskill, "scripts", _f))
+        shutil.copy2(os.path.join(os.path.dirname(HERE), "version.json"),
+                     os.path.join(_rmskill, "version.json"))
+        _rmpy = os.path.join(_rmskill, "scripts", "rules-mine.py")
+
+        _cand = os.path.join(_rm, "cand.json")
+        json.dump([
+            {"type": "预付上限", "trigger": "小额技术服务合同预付款", "severity": "★★",
+             "position": "预付款不超过合同总价30%", "wording": "预付款为总价30%",
+             "source": "用户原话：预付别超三成"},
+            {"type": "指定管辖", "trigger": "争议解决管辖法院", "severity": "★★★",
+             "position": "管辖须为我方所在地法院", "wording": "由甲方所在地法院管辖",
+             "source": "用户原话：管辖必须我方所在地"},
+        ], open(_cand, "w", encoding="utf-8"), ensure_ascii=False)
+
+        # (a) preview 出卡、带会话码与确认码、且绝不建 private/
+        _pv = run([PY, _rmpy, "preview", "--cand", _cand])
+        _pvo = _pv.stdout or ""
+        _ms = re.search(r"会话码\s*([0-9A-F]{6})", _pvo)
+        _tok = re.search(r"令牌：(/[^\s]+)", _pvo)
+        check("归纳闸门：preview 出建议卡（会话码＋确认码 A/B）",
+              _pv.returncode == 0 and bool(_ms) and "A [" in _pvo and "B [" in _pvo,
+              head_lines(_pvo))
+        check("归纳闸门：preview 不建 private/（未确认不落盘）",
+              not os.path.exists(os.path.join(_rmskill, "private")), "private/ 不存在")
+        check("归纳闸门：preview 令牌落隔离目录（不在 private 内）",
+              bool(_tok) and os.path.dirname(_tok.group(1)).startswith(os.environ["DCR_MINED_DIR"]),
+              _tok.group(1) if _tok else "无令牌")
+        _sess = _ms.group(1) if _ms else ""
+        _tokp = _tok.group(1) if _tok else ""
+
+        # (b) 五道拒绝：任一条不满足都不写库
+        _deny = [
+            ("无令牌", ["--token", "", "--confirm", "入库 %s 全" % _sess], "无令牌"),
+            ("无会话码", ["--token", _tokp, "--confirm", "入库 全", "--pick", "全"], "未含会话码"),
+            ("无同意词", ["--token", _tokp, "--confirm", "%s AB" % _sess, "--pick", "AB"], "无同意词"),
+            ("空选", ["--token", _tokp, "--confirm", "入库 %s" % _sess, "--pick", ""], "未选任何确认码"),
+            ("确认码不符", ["--token", _tokp, "--confirm", "入库 %s B" % _sess, "--pick", "A"], "未含所选确认码"),
+        ]
+        for _tag, _extra, _kw in _deny:
+            _r = run([PY, _rmpy, "commit"] + _extra)
+            check("归纳闸门：%s → 拒写" % _tag,
+                  _r.returncode == 3 and _kw in (_r.stdout or ""),
+                  tail_line(_r.stdout))
+        check("归纳闸门：五道拒绝后 private/ 仍不存在",
+              not os.path.exists(os.path.join(_rmskill, "private")), "private/ 不存在")
+
+        # (c) 正常写入：仅确认 A 一条 → 只写 PR-01，审计留痕记原话
+        _cm = run([PY, _rmpy, "commit", "--token", _tokp,
+                   "--confirm", "入库 %s A" % _sess, "--pick", "A"])
+        _rules = os.path.join(_rmskill, "private", "rules.md")
+        _rt = open(_rules, encoding="utf-8").read() if os.path.exists(_rules) else ""
+        check("归纳闸门：确认 A → 写入 PR-01 且仅 1 条生效规则",
+              _cm.returncode == 0 and "| PR-01 |" in _rt
+              and len(re.findall(r"\| PR-\d+ \|", _rt)) == 1,
+              tail_line(_cm.stdout))
+        _aud = os.path.join(os.environ["DCR_MINED_DIR"], "audit.jsonl")
+        _al = open(_aud, encoding="utf-8").read() if os.path.exists(_aud) else ""
+        check("归纳闸门：审计留痕逐字记下确认原话",
+              ("入库 %s A" % _sess) in _al, "审计含原话")
+
+        # (d) TOCTOU：预览后改动 rules.md → commit 须拒
+        _pv2 = run([PY, _rmpy, "preview", "--cand", _cand])
+        _tok2 = re.search(r"令牌：(/[^\s]+)", _pv2.stdout or "")
+        _sess2 = re.search(r"会话码\s*([0-9A-F]{6})", _pv2.stdout or "")
+        if _tok2 and _sess2:
+            with open(_rules, "a", encoding="utf-8") as _f:
+                _f.write("<!-- 事后改动 -->\n")
+            _r3 = run([PY, _rmpy, "commit", "--token", _tok2.group(1),
+                       "--confirm", "入库 %s B" % _sess2.group(1), "--pick", "B"])
+            check("归纳闸门：预览后库被改 → TOCTOU 拒写",
+                  _r3.returncode == 3 and "预览后" in (_r3.stdout or ""),
+                  tail_line(_r3.stdout))
+        else:
+            check("归纳闸门：TOCTOU 用例令牌可取", False, "二次 preview 失败")
+
+        # (e) 反向注入：拆掉 SKILL 铁律文案 → check.py 须报错（守卫有区分度）
+        #     自建完整副本（_mr 已在 3.66 段末清理，不能复用）。
+        _mr73 = os.path.join(_rm, "gate-mirror")
+        shutil.copytree(os.path.dirname(HERE), _mr73,
+                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".git"))
+        _skp = os.path.join(_mr73, "SKILL.md")
+        _skb = open(_skp, "rb").read()
+        try:
+            _skt = _skb.decode("utf-8")
+            if "归纳 ≠ 入库" in _skt:
+                open(_skp, "wb").write(_skt.replace("归纳 ≠ 入库", "归纳即入库").encode("utf-8"))
+                _gi = run([PY, os.path.join(_mr73, "scripts", "check.py")])
+                check("注入[删「未确认不写」铁律] 门禁须报错——守卫有区分度（恒绿即失效）",
+                      _gi.returncode != 0 and "未确认不写" in (_gi.stdout or ""),
+                      tail_line(_gi.stdout))
+            else:
+                check("注入锚点仍在（归纳 ≠ 入库）", False, "锚点丢失")
+        finally:
+            open(_skp, "wb").write(_skb)
+        os.environ.pop("DCR_MINED_DIR", None)
+    except Exception as e:                                     # noqa: BLE001
+        check("口径归纳入库闸门自检", False, repr(e))
+        os.environ.pop("DCR_MINED_DIR", None)
 
     # --- 3.5 版本与依赖（分发与落地成本）---
     print("\n[3.5] 版本与依赖")
