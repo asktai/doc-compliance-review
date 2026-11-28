@@ -4925,6 +4925,86 @@ def check_rules_mine_gate():
     info("口径入库守卫：第二十五节＋W 入口齐备，rules-mine.py 六道闸门与隔离令牌目录均咬合")
 
 
+def check_roster():
+    """脚本名分对照表守卫：37 脚本全覆盖、名分合法、能力脚本有引擎落点。
+
+    为什么补这条（引擎复盘轮）：scripts/ 下长期存在「有能力、有脚本、没名分」的
+    游离脚本——brief/rev-humanize/rules-mine 用户看得见效果，却不在对外引擎表里；
+    盘点时又容易被误判成「漏挂的引擎」。故立 ROSTER.md 给 37 个脚本逐一正名：
+    引擎实现（有引擎号）／内部设施（刻意不进橱窗）。守卫确保它不漂移：
+      ① ROSTER.md 在、脚本目录的 37 个 .py 全覆盖（既不漏记、也不记不存在的）；
+      ② 第一区标了引擎号的脚本，其号须在引擎表 1..20 内（不许写出 21 号幽灵引擎）；
+      ③ SECURITY.md 的 E2 档位计数与脚本 net-tier 自标一致（修「E2 2 个」笔误后机械守住）。
+    """
+    roster = os.path.join(HERE, "ROSTER.md")
+    if not os.path.exists(roster):
+        err("名分守卫：scripts/ROSTER.md 缺失——37 个脚本的名分无从查证")
+        return
+    txt = _read(roster)
+
+    # ① 覆盖率：scripts/ 下每个 .py 都要在 ROSTER 里出现（正名），ROSTER 提到的 .py 也要真实存在
+    actual = set()
+    for fn in os.listdir(HERE):
+        if fn.endswith(".py") and not fn.startswith("_"):
+            actual.add(fn)
+        elif fn.endswith(".py") and fn.startswith("_"):   # _config.py 也要在册
+            actual.add(fn)
+    mentioned = set(re.findall(r"`([\w-]+\.py)`", txt))
+    missing = sorted(actual - mentioned)
+    ghost = sorted(mentioned - actual)
+    if missing:
+        err("名分守卫：ROSTER.md 漏记脚本 %s——新脚本必须明确名分（引擎号或内部设施）"
+            % "、".join(missing))
+    if ghost:
+        err("名分守卫：ROSTER.md 记了不存在的脚本 %s——名分表与目录漂移" % "、".join(ghost))
+    if missing or ghost:
+        return
+
+    # ② 引擎号合法性：第一区表格里标的引擎号须落在 1..20（按引擎表行数取真值）
+    eng_n = 0
+    sk = _read(os.path.join(ROOT, "SKILL.md"))
+    in_tbl = False
+    for ln in sk.splitlines():
+        if ln.lstrip().startswith("|") and re.search(r"\|\s*#\s*\|.*引擎.*\|", ln):
+            in_tbl = True
+            continue
+        if in_tbl and not ln.lstrip().startswith("|"):
+            in_tbl = False
+        if in_tbl and re.match(r"^\|\s*\d+\s*\|", ln):
+            eng_n += 1
+    bad_no = []
+    for ln in txt.splitlines():
+        if not re.match(r"^\|\s*`[\w-]+\.py`", ln):
+            continue
+        cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+        if len(cells) < 2:
+            continue
+        col = cells[1]
+        for num in re.findall(r"\d+", col):
+            if not (1 <= int(num) <= eng_n):
+                bad_no.append("%s→%s" % (cells[0], num))
+    if bad_no:
+        err("名分守卫：ROSTER.md 的引擎号超出 1..%d：%s——幽灵引擎号会误导维护"
+            % (eng_n, "、".join(bad_no)))
+        return
+
+    # ③ E2 档位计数：SECURITY.md 的「E2 … N 个」须与脚本自标 E2 的实际个数一致
+    e2_actual = 0
+    for fn in actual:
+        head = _read(os.path.join(HERE, fn))[:600]
+        if re.search(r"net-tier:\s*E2", head):
+            e2_actual += 1
+    sec = _read(os.path.join(ROOT, "SECURITY.md"))
+    declared = re.findall(r"E2[^。\n]{0,12}?(\d+)\s*个", sec)
+    if declared and any(int(x) != e2_actual for x in declared):
+        err("名分守卫：SECURITY.md 的 E2 档位声明 %s 与脚本自标实际 %d 个不一致"
+            % (declared, e2_actual))
+        return
+
+    info("名分守卫：ROSTER.md 覆盖 %d 脚本、引擎号合法、E2 档位计数一致（%d 个）"
+         % (len(actual), e2_actual))
+
+
 def main():
     ap = argparse.ArgumentParser(description="文档合规审查助手AI合同 · 结构与环境自检（Python 版，替代 check.ps1）")
     ap.add_argument("--sign", action="store_true", help="生成/刷新脚本完整性指纹")
@@ -4961,6 +5041,7 @@ def main():
         _check_doc_consistency()
         check_type_numbering()
         check_rules_mine_gate()
+        check_roster()
         _check_pseudo_controls()
         _check_menu_entries()
         check_compliance_scope()

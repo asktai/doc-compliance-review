@@ -3537,6 +3537,60 @@ def main():
         check("口径归纳入库闸门自检", False, repr(e))
         os.environ.pop("DCR_MINED_DIR", None)
 
+    # --- 3.74 脚本名分对照表守卫（引擎复盘：37 脚本全覆盖 + 反向注入）---
+    print("\n[3.74] 脚本名分对照表（ROSTER 覆盖 / 引擎号咬合 / E2 计数 / 注入）")
+    try:
+        import tempfile as _tf
+        _rbase = _tf.mkdtemp(prefix="dcr-roster-")
+        _rskill = os.path.join(_rbase, "skill")
+        shutil.copytree(os.path.dirname(HERE), _rskill)
+        _rgate = os.path.join(_rskill, "scripts", "check.py")
+        _rrost = os.path.join(_rskill, "scripts", "ROSTER.md")
+        _rsec = os.path.join(_rskill, "SECURITY.md")
+        _rb = open(_rrost, "rb").read()
+        _sb = open(_rsec, "rb").read()
+
+        # (a) 正向：完整副本门禁须绿（名分守卫不误报）
+        _rp = run([PY, _rgate])
+        check("名分守卫：完整 ROSTER 门禁绿（不误报）",
+              _rp.returncode == 0, tail_line(_rp.stdout))
+
+        # (b) 反向注入 1：删掉一个脚本名 → 漏记须报错
+        try:
+            _t = _rb.decode("utf-8").replace("`sample-baseline.py`", "`xx-gone.py`", 1)
+            open(_rrost, "wb").write(_t.encode("utf-8"))
+            _r1 = run([PY, _rgate])
+            check("注入[删 ROSTER 脚本名] 门禁须报错——覆盖守卫有区分度",
+                  _r1.returncode != 0 and "漏记脚本" in (_r1.stdout or ""),
+                  tail_line(_r1.stdout))
+        finally:
+            open(_rrost, "wb").write(_rb)
+
+        # (c) 反向注入 2：引擎号改成 21（幽灵引擎）→ 须报错
+        try:
+            _t = _rb.decode("utf-8").replace("| `structure.py` | 3 |", "| `structure.py` | 21 |", 1)
+            open(_rrost, "wb").write(_t.encode("utf-8"))
+            _r2 = run([PY, _rgate])
+            check("注入[幽灵引擎号 21] 门禁须报错——引擎号咬合有区分度",
+                  _r2.returncode != 0 and "引擎号超出" in (_r2.stdout or ""),
+                  tail_line(_r2.stdout))
+        finally:
+            open(_rrost, "wb").write(_rb)
+
+        # (d) 反向注入 3：SECURITY 的 E2 改回 2 → 计数须报错
+        try:
+            _t = _sb.decode("utf-8").replace("E2 不联网就用不成 3 个", "E2 不联网就用不成 2 个", 1)
+            open(_rsec, "wb").write(_t.encode("utf-8"))
+            _r3 = run([PY, _rgate])
+            check("注入[E2 计数改错] 门禁须报错——档位计数咬合有区分度",
+                  _r3.returncode != 0 and "E2 档位声明" in (_r3.stdout or ""),
+                  tail_line(_r3.stdout))
+        finally:
+            open(_rsec, "wb").write(_sb)
+        shutil.rmtree(_rbase, ignore_errors=True)
+    except Exception as e:                                     # noqa: BLE001
+        check("名分守卫自检", False, repr(e))
+
     # --- 3.5 版本与依赖（分发与落地成本）---
     print("\n[3.5] 版本与依赖")
     try:

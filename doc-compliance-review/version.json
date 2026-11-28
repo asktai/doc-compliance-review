@@ -3,21 +3,33 @@
   "product": "文档合规审查助手AI合同",
   "skill_id": "doc-compliance-review",
   "latest": {
-    "version": "3.47.3",
+    "version": "3.47.4",
     "date": "2026-11-29",
-    "summary": "**口径归纳入库**：私有库从「用户自己维护」改为「技能归纳＋逐条确认」——AI 提炼反复表达的内控口径出建议卡，使用者确认才写入，未确认一个字不落盘。",
+    "summary": "引擎复盘归位：引擎表锁死20，4个能力脚本登记进现有引擎实现列，新建ROSTER名分表＋守卫，补归纳拟真预读触发词，修E2笔误",
     "changes": [
-      "新增 `rules-mine.py`（第 37 个脚本，E0 零出域）：私有库口径归纳入库闸门——preview 出建议卡不写库，commit 凭令牌＋使用者逐条确认才写入。",
-      "六道写库闸门（无令牌／无会话码／无同意词／空选／确认码不符／预览后库被改）保证未确认不写；审计留痕逐字记确认原话。",
-      "SKILL 加 W 项入口、第十四节收尾归纳建议、第二十五节完整口径；check 守卫＋冒烟 3.73 组。功能菜单 22→23 项。"
+      "brief.py/rules-mine.py/rev-humanize.py 登记进引擎3/4/11实现列，doc-ir.py 标内部数据层，引擎数保持20",
+      "新建 scripts/ROSTER.md 给37个脚本逐一正名（21引擎实现/16内部设施），check.py 加 check_roster 守卫",
+      "description 补归纳/沉淀/口径/拟真/去AI味/预读触发词；冒烟3.74组4项含3条反向注入",
+      "修 SECURITY.md E2「2个」笔误为3个（与脚本net-tier自标咬合）"
     ],
     "download_page": "https://github.com/asktai/doc-compliance-review/releases",
     "files": {
-      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.3/doc-compliance-review_v3.47.3_20261129.skill",
-      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.3/doc-compliance-review_v3.47.3_20261129.zip"
+      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.4/doc-compliance-review_v3.47.4_20261129.skill",
+      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.4/doc-compliance-review_v3.47.4_20261129.zip"
     }
   },
   "history": [
+    {
+      "version": "v3.47.4",
+      "date": "2026-11-29",
+      "summary": "引擎复盘归位：引擎表锁死20，4个能力脚本登记进现有引擎实现列，新建ROSTER名分表＋守卫，补归纳拟真预读触发词，修E2笔误",
+      "changes": [
+        "brief.py/rules-mine.py/rev-humanize.py 登记进引擎3/4/11实现列，doc-ir.py 标内部数据层，引擎数保持20",
+        "新建 scripts/ROSTER.md 给37个脚本逐一正名（21引擎实现/16内部设施），check.py 加 check_roster 守卫",
+        "description 补归纳/沉淀/口径/拟真/去AI味/预读触发词；冒烟3.74组4项含3条反向注入",
+        "修 SECURITY.md E2「2个」笔误为3个（与脚本net-tier自标咬合）"
+      ]
+    },
     {
       "version": "v3.47.3",
       "date": "2026-11-29",
@@ -1273,5 +1285,5 @@
   ],
   "_维护说明": "出包后请同步更新本文件（latest 段与 history）。真源是 SKILL.md 的 version 与 VERSION.md 的沿革；本文件是'对外公布的清单'，须与真源一致，否则使用者会被引向旧版。",
   "schema": 1,
-  "version": "3.47.3"
+  "version": "3.47.4"
 }
