@@ -3,22 +3,29 @@
   "product": "文档合规审查助手AI合同",
   "skill_id": "doc-compliance-review",
   "latest": {
-    "version": "3.47.1",
-    "date": "2026-11-27",
-    "summary": "**提示词版答法断层修复**：纯提示词版顶层「作答方式」从数字主写法改为字母连写主写法（`4CE`／`6AFH`），数字降为兼容写法并写明顺位映射＋回显，与完整版字母化口径对齐；守卫补第 5 条正向断言、冒烟补两条反向注入，堵住「只查作答方式四字在不在」的盲区。",
+    "version": "3.47.2",
+    "date": "2026-11-29",
+    "summary": "**概述去重排**：平台技能卡片的「概述」原文是给模型判触发的长 `description`，读起来一头雾水。本次触发词一个不砍，砍掉对判触发无用的括号展开，重排成「定位／能做什么／何时触发」三段式，844→501 字符（短 40%），43 词齐备。",
     "changes": [
-      "纯提示词版顶层作答方式：字母连写升为主写法（题号＝数字、选项＝字母），数字写法降为兼容并写明顺位映射与回显。",
-      "check.py 提示词版守卫加第 5 条正向断言：顶层须有「回字母即可」＋字母示例，且不得再写「回数字即可」为主写法。",
-      "smoke-test.py 3.61 组加两条反向注入：顶层改回数字主写法／删掉字母示例，门禁须报错（证明断言有区分度）。",
-      "VERSION.md 抬头当前版本标识由落后标识纠正为 v3.47.1。"
+      "SKILL.md 的 description 重排为三段式（一句话定位／【能做什么】／【何时触发】），844→501 字符。",
+      "43 个必含触发词与「侧重可多选」全部保留——只砍对判触发无用的括号展开，不动任何触发词。",
+      "纯文案改动，无行为与产物变更。"
     ],
     "download_page": "https://github.com/asktai/doc-compliance-review/releases",
     "files": {
-      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.1/doc-compliance-review_v3.47.1_20261127.skill",
-      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.1/doc-compliance-review_v3.47.1_20261127.zip"
+      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.2/doc-compliance-review_v3.47.2_20261129.skill",
+      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.2/doc-compliance-review_v3.47.2_20261129.zip"
     }
   },
   "history": [
+    {
+      "version": "v3.47.2",
+      "date": "2026-11-29",
+      "changes": [
+        "SKILL.md 的 description 重排为三段式（一句话定位／【能做什么】／【何时触发】），844→501 字符。",
+        "43 个必含触发词与「侧重可多选」全部保留——只砍对判触发无用的括号展开，不动任何触发词。"
+      ]
+    },
     {
       "version": "v3.47.1",
       "date": "2026-11-27",
@@ -1258,5 +1265,5 @@
   ],
   "_维护说明": "出包后请同步更新本文件（latest 段与 history）。真源是 SKILL.md 的 version 与 VERSION.md 的沿革；本文件是'对外公布的清单'，须与真源一致，否则使用者会被引向旧版。",
   "schema": 1,
-  "version": "3.47.1"
+  "version": "3.47.2"
 }
