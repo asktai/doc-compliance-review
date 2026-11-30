@@ -294,9 +294,9 @@ def check_ai_tells_rules():
     """去AI味规则库咬合（v3.32.0）：core/ai-tells.json（机器真源）↔ core/03-ai-tells.md（人读版）。
 
     两份文件各写一遍必然分家（铁律第 12 条同型风险），故四条断言：
-      ① json 可解析、规则组 ID ⊆ {A,B,C,D,X}、severity ∈ {high,mid,low}、正则全部可编译；
+      ① json 可解析、规则组 ID ⊆ {A,B,C,D,E,X}、severity ∈ {high,mid,low}、正则全部可编译；
       ② md 的「规则组数／条数」与 json 实算一致（md 写死数字须与真源同步）;
-      ③ md 五个组标题（### A · …）与 json 组 ID/名称咬合；
+      ③ md 六个组标题（### A · …）与 json 组 ID/名称咬合；
       ④ json 里的规则条数与「条数：N 条」声明一致。
     另与 scripts/ai-tells.py 的白名单常量咬合（引擎端 load_rules 的 ID 集须一致）。
     """
@@ -310,8 +310,8 @@ def check_ai_tells_rules():
         groups = d.get("groups") or []
         n_rules = sum(len(g.get("patterns", [])) for g in groups)
         for g in groups:
-            if g.get("id") not in ("A", "B", "C", "D", "X"):
-                err("去AI味规则库：组 ID %r 越界（白名单 A/B/C/D/X）" % g.get("id"))
+            if g.get("id") not in ("A", "B", "C", "D", "E", "X"):
+                err("去AI味规则库：组 ID %r 越界（白名单 A/B/C/D/E/X）" % g.get("id"))
             if g.get("severity") not in ("high", "mid", "low"):
                 err("去AI味规则库：组 %s severity 非法" % g.get("id"))
             for pat in g.get("patterns", []):
@@ -341,9 +341,9 @@ def check_ai_tells_rules():
     ep = os.path.join(HERE, "ai-tells.py")
     if os.path.exists(ep):
         esrc = _read(ep)
-        m3 = re.search(r'not in \("A", "B", "C", "D", "X"\)', esrc)
+        m3 = re.search(r'not in \("A", "B", "C", "D", "E", "X"\)', esrc)
         if not m3:
-            err("去AI味规则库：ai-tells.py 的组 ID 白名单与守卫口径不一致（须同为 A/B/C/D/X）")
+            err("去AI味规则库：ai-tells.py 的组 ID 白名单与守卫口径不一致（须同为 A/B/C/D/E/X）")
     if not ERRS or not any("去AI味规则库" in x for x in ERRS):
         info("去AI味规则库：%d 组 %d 条，json↔md↔引擎三方咬合通过" % (len(groups), n_rules))
 
@@ -617,11 +617,18 @@ def _sec_map_isolated():
 
 
 def _sec_private_not_packed():
-    """数据层：私有库默认不打进发布包"""
+    """数据层：私有库口径默认不打进发布包（样板除外，v3.47.10）"""
     t = _read(os.path.join(HERE, "pack.py"))
     ok = bool(re.search(r"def build\([^)]*include_private\s*=\s*False", t))
-    return (ok, "pack.py 的 build() 默认 include_private=False"
-            if ok else "build() 的默认参数变了——私有库可能被默认打包")
+    # 反向：只"默认 False"不够。若有人把 private/ 整目录排除回去，样板就不随包，
+    # SKILL 与 README 的「模板见 private/_template-…」立刻变成空承诺（且不会报错）。
+    ok2 = ("PRIVATE_KEEP_PREFIX" in t) and ("private_templates_only" in t)
+    if not ok:
+        return (False, "build() 的默认参数变了——私有库可能被默认打包")
+    if not ok2:
+        return (False, "pack.py 丢了 _template- 白名单（PRIVATE_KEEP_PREFIX／private_templates_only）"
+                       "——样板将不随包，而 SKILL 与 README 仍指向它")
+    return (True, "pack.py：内控口径默认排除，_template-* 样板随包")
 
 
 def _sec_online_off():
@@ -961,6 +968,16 @@ def check_security():
         info("私有库: 含 %d 条内控规则（打包分发请用 --include-private 显式确认）" % len(rules))
     else:
         info("私有库: 空库（默认，不参与审查）")
+    # 私有库样板（v3.47.10）：SKILL 与 README 都写着「模板见 private/_template-…」，
+    # 源侧缺一件，pack.py 的出包自检就直接不放行；此处提前拦，省得打包时才发现。
+    # 样板与内控口径的界线是**文件名前缀**，故这里连"有没有被误改名"一并核。
+    _tpl = ("_template-rules.md", "_template-meta.md")
+    _miss = [t for t in _tpl if not os.path.exists(os.path.join(ROOT, "private", t))]
+    if _miss:
+        err("私有库样板缺失：private/%s（SKILL／README／permissions 三处都指向它，"
+            "pack.py 亦要求随包）" % "、".join(_miss))
+    else:
+        info("私有库样板: private/_template-rules.md ＋ _template-meta.md（随包；口径不入包）")
     mapdir = os.environ.get("DCR_MAP_DIR") or os.path.join(os.path.expanduser("~"), ".dcr-maps")
     info("脱敏映射表隔离目录: %s（%s）" % (mapdir, "存在" if os.path.isdir(mapdir) else "尚未创建"))
     caches = _pycache_dirs()
@@ -1408,6 +1425,19 @@ def check_brief_card():
             err("步骤 0.5 菜单缺「有文件先预读」分叉——不给这句，模型会先抛菜单再预读，"
                 "顺序反了：使用者还没看见文件就被问要做什么")
 
+    # ③之二 首轮主动出菜单：无文件时首轮要在免责声明后主动列一次菜单，
+    #    否则用户进来只见一段免责声明、不知从何下手（概述栏又是给机器看的），
+    #    那张做得很不错的分组菜单就永远没人撞见。须两半都在：主动出 + 有文件例外。
+    if "首轮主动出菜单" not in src:
+        err("SKILL.md 缺「首轮主动出菜单」规则——无文件首轮只甩免责声明，"
+            "用户看不到那张分组菜单就先被劝退")
+    if "不必等对方先说「向导」" not in src:
+        err("首轮主动出菜单的规则没写「不必等对方先说『向导』」——"
+            "不点破这层，模型仍会等口令，等于没改")
+    if "有文件时不适用本条" not in src:
+        err("首轮主动出菜单缺「有文件时不适用」边界——"
+            "不写例外，模型会对已给文件的用户也先抛菜单，把 1.0.1→1.0.2 顺序倒过来")
+
     # ④ 提示词版也要有预读卡，且必须按「无脚本」的能力边界写（v3.44.0）。
     #    这是最隐蔽的一处：完整版 v3.41～v3.43 改了三轮，提示词版一个字没动，
     #    而所有守卫都只读 SKILL.md——它落后三版也没人知道。提示词版恰恰是
@@ -1431,6 +1461,14 @@ def check_brief_card():
             if must not in pvt:
                 err("提示词版预读卡缺「%s」（%s）——完整版改了这处而提示词版没跟上，"
                     "同一功能两个版本两套口径" % (must, why))
+        # 首轮主动出菜单也要同步到提示词版——它恰恰是直接粘贴就能用的那份，
+        # 用户拿到的最可能是它，完整版改了而它没跟上，等于多数人仍看不到菜单。
+        if "首轮主动出菜单" not in pvt:
+            err("提示词版缺「首轮主动出菜单」规则——完整版首轮会主动列菜单，"
+                "提示词版仍等口令，同一体验两个版本两套口径")
+        if "给了文件时不适用" not in pvt:
+            err("提示词版首轮主动出菜单缺「给了文件时不适用」边界——"
+                "不写例外会对已给文件者也先抛菜单，倒了预读顺序")
 
 
 def check_brief_summary_gate():
@@ -2255,6 +2293,14 @@ def _check_doc_consistency():
         if "回数字即可" in _pvt:
             err("%s 顶层作答方式仍把「回数字即可」当主写法——"
                 "数字只能是兼容写法，主写法须是字母连写" % _pv)
+        # (7) 顶层作答方式须列全三种高级写法（连续区间/反选排除/一次答多题）。
+        #     完整版速查表有 11 种，提示词版原本只列 4 种基础写法；用户遇到
+        #     「第 6 题选 D 到 H」「全选但排除 C」「一次答好几题」时在提示词版
+        #     查不到写法，只能猜。写成正向断言：三种示例缺一即红。
+        for _adv in ("6D-H", "全-C", "3B 6AFH 10"):
+            if _adv not in _pvt:
+                err("%s 顶层作答方式缺高级写法「%s」——完整版速查表有，"
+                    "提示词版不列出会让用户遇到区间/排除/多题时查不到写法" % (_pv, _adv))
         # (4) 默认交付物 ∩「本版做不出的」必须为空——默认就要求做一件做不到的事，
         #     是最难自察的矛盾：两句话隔了十几行，各看各的都对。
         _md = re.search(r"不选则默认出\s*([A-J](?:\s*[、,]\s*[A-J])*)", _pvt)
@@ -2266,9 +2312,16 @@ def _check_doc_consistency():
             if _both:
                 err("%s 的默认交付物含本版做不出的 %s 类——"
                     "默认项里不得出现做不到的类型" % (_pv, "、".join(sorted(_both))))
+        # (6) 「归纳」入口须带能力边界：提示词版只能单文档内归纳，跨文档归纳是完整版能力。
+        #     精要总结触发词收了「归纳」，若不明说边界，用户会以为本版能搞多份合同的共性，
+        #     而它没有多文档场景——又是一处「承诺大于实际」。正向断言：触发词＋边界声明缺一即红。
+        if "「归纳」" in _pvt:
+            if "不做跨文档归纳" not in _pvt or "单份文档内" not in _pvt:
+                err("%s 的「归纳」入口缺能力边界声明（应有「单份文档内」＋「不做跨文档归纳」）"
+                    "——提示词版无多文档场景，含糊收下「归纳」会让用户以为能跨文档归总" % _pv)
 
     if not bad and fm:
-        info("术语一致性：尺度/能检表述与现行模型一致（FORBID 注册表无命中）；提示词版六条正向断言通过")
+        info("术语一致性：尺度/能检表述与现行模型一致（FORBID 注册表无命中）；提示词版七条正向断言通过")
 
 
 def _check_pseudo_controls():
@@ -3197,6 +3250,7 @@ def _check_engine_count():
     _check_engine_ordinal_in_scripts()
     _check_capability_count()
     _check_trigger_words()
+    _check_description_feature_front()
     _check_subprocess_encoding()
     _check_format_default()
 
@@ -3386,6 +3440,11 @@ def _check_trigger_words():
         "诉讼时效", "合同效力", "格式条款", "个人信息", "主体适格", "签章",
         # 立场与口语（立场决定审查口径；口语决定能否被日常说话触发）
         "强势", "弱势", "红线", "风险", "有坑", "回稿",
+        # 六个新能力触发词（归纳/沉淀/口径/拟真/去AI味/预读）。
+        # 上一轮只把它们写进 description 正文，没进这份必含清单——等于无守卫，
+        # 下次精简 description 时会像当年「强势方/弱势方」一样被静默删掉且零报错。
+        # 六个能力都在用、正文都有写法（ROSTER 名分表已挂引擎），故纳入机械守卫。
+        "归纳", "沉淀", "口径", "拟真", "去AI味", "预读",
     ]
     # 判据用「词不被更长同类词吞掉」而不是裸子串包含：
     # 实测教训（连续踩两次）——「强弱势」这个词本身含「强势」「弱势」四字。
@@ -3409,6 +3468,44 @@ def _check_trigger_words():
     else:
         info("description：%d 字符，%d 个必含触发词齐备"
              % (len(d), len(MUST)))
+
+
+def _check_description_feature_front():
+    """description 开头须是「六组功能清单」，不许退回技术卖点开头。
+
+    背景：平台详情页「概述」栏原样倒出 description 且折叠后只露开头一句
+    （续四十一、续四十七实测）。旧开头「作者…法条逐条比对…不出本机」让读者
+    一头雾水看不到能干什么；改成【审前】【审查】【起草】【提炼】【检索】【处置】
+    六组功能前置后，第一眼就是能力清单。这条守卫锁住这个成果——
+    防止下次精简 description 时又按「技术卖点更重要」把它挪回后面。
+    """
+    p = os.path.join(ROOT, "SKILL.md")
+    if not os.path.exists(p):
+        return
+    m = re.search(r"(?m)^description:\s*(.+)$", _read(p))
+    if not m:
+        return
+    d = m.group(1)
+    # 旧的技术卖点开头——一旦出现即视为回退
+    for legacy in ("（作者：胡皓）——给每天要看合同的人", "法条逐条比对本地原文、不靠模型记忆；云端双源巡检"):
+        if legacy in d:
+            err("description 的开头退回旧技术卖点表述「%s」——"
+                "平台概述栏只露开头一句，必须让功能清单前置" % legacy[:20])
+            return
+    # 六组锚点须齐备，且都排在定位句「给每天要看合同的人」之前
+    groups = ["【审前】", "【审查】", "【起草】", "【提炼】", "【检索】", "【处置】"]
+    lost = [g for g in groups if g not in d]
+    if lost:
+        err("description 开头的功能分组缺 %s——六组须齐备才算功能清单前置"
+            % "、".join(lost))
+        return
+    pivot = d.find("给每天要看合同的人")
+    tail = [g for g in groups if d.find(g) > pivot]
+    if pivot < 0 or tail:
+        err("description 的功能分组没有全部排在定位句之前（越组的：%s）——"
+            "平台概述栏折叠后只露开头，功能清单必须在最前" % "、".join(tail) if tail else "缺定位句")
+        return
+    info("description 开头：六组功能清单前置（审前/审查/起草/提炼/检索/处置）")
 
 
 def _check_capability_count():

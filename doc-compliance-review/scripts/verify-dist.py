@@ -180,8 +180,14 @@ def verify_artifact(path, gate=True, gbk=True, quiet=False):
         if filled:
             bad("包内 config.json 仍带本机工具路径（%s）——作者机器路径会随包外发"
                 % "、".join(filled))
-    if any(n.startswith(SKILL_DIR + "/private/") for n in names):
-        bad("包内混入 private/（企业内控口径，不得外发）")
+    # private/ 只许样板过（v3.47.10）：企业内控口径（rules.md／meta.md／词表／自建规则）
+    # 一律不得外发，但 `_template-*` 是格式示范、不含任何企业口径，须随包。
+    # 判据与 pack.py 的 PRIVATE_KEEP_PREFIX 同源同义——**按文件名前缀认，不按目录白名单**。
+    leaked = [n for n in names if n.startswith(SKILL_DIR + "/private/")
+              and not n.rsplit("/", 1)[-1].startswith("_template-")]
+    if leaked:
+        bad("包内混入 private/ 内控口径 %d 个（企业内控口径，不得外发），例如 %s"
+            % (len(leaked), leaked[0]))
     junk = [n for n in names if "__pycache__" in n or n.endswith((".pyc", ".pyo"))]
     if junk:
         bad("包内混入字节码缓存 %d 个，例如 %s" % (len(junk), junk[0]))

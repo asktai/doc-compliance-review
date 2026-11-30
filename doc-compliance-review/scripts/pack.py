@@ -37,11 +37,16 @@ _sys.dont_write_bytecode = True
 自检都会守住这条。
 
 安全要点：
-  **private/ 默认不打入发布包**。私有库是企业内控口径（审批流、风控底线、商业底线条款），
+  **private/ 的内控口径默认不打入发布包**。私有库是企业内控口径（审批流、风控底线、商业底线条款），
   一旦随发布包外泄即无法收回，故与 README「对外发布前务必剔除 private/」的要求保持一致：
   由脚本强制排除，而非依赖人工记得删。
   确需连同私有库一起打包（如企业内部留档）时，须显式加 --include-private，脚本会打印醒目警告，
-  并在打包后复查包内是否混入 private/。
+  并在打包后复查包内是否混入内控口径文件。
+
+  **例外只有一件：`private/_template-*.md` 样板随包**（v3.47.10）。样板是"照着填"的格式示范
+  （含一条打样规则），不含任何企业口径；不随包则 SKILL 与 README 里"模板见 private/_template-…"
+  就是空承诺，使用者装完照着找不到。**样板入包、口径不入包**，二者由文件名前缀区分，
+  不靠人记：`private/` 下只有 `_template-` 打头的文件进包，其余一律排除。
 
 **作者本机路径不出包**：`scripts/config.json` 的 `tools` 段若填的是开发机绝对路径
 （如 `D:\\Tools\\tesseract\\tesseract.exe`），随包分发会让每个新装使用者一跑 `check.py`
@@ -115,6 +120,12 @@ TPL_DIR = "templates"
 FULL_DIRS = ["assets", "core", "industries", "scripts", SELFTEST_DIR, TPL_DIR]
 NONREC_DIRS = {"samples"}   # 只带该目录下的文件，不递归其子目录（子目录为开发侧素材）
 PRIVATE_DIR = "private"
+# private/ 下唯一随包的文件前缀：`_template-*.md` 样板（格式示范，不含企业口径）。
+# 其余（rules.md / meta.md / deidentify-words.txt / 自建规则文件）一律排除——
+# 判断靠**文件名前缀**，不靠人记，也不靠目录白名单（后者漏一个就是一次外泄）。
+PRIVATE_KEEP_PREFIX = "_template-"
+# 私有库样板两件（v3.47.10）：必须随包，缺一即出包自检失败。
+PRIVATE_TEMPLATES = ("_template-rules.md", "_template-meta.md")
 EXCLUDE_DIRS = {"_归档", "_分发包", "_发布包", "测试合同", "__pycache__"}
 EXCLUDE_FILES = {"regression-report-V2.0.0.md",
                  # 本机跑冒烟的产物：随包会把**作者机器**的冒烟结果带给使用者，
@@ -322,7 +333,7 @@ def _zip_write(zf, fp, arc, blank_tools=False, strip_history=False, report=None)
 
 
 def add_tree(zf, base, relpath, recurse=True, prefix="", blank_tools=True,
-             strip_history=True, report=None):
+             strip_history=True, report=None, private_templates_only=False):
     src = os.path.join(base, relpath)
     for root, dirs, files in os.walk(src):
         if recurse:
@@ -334,6 +345,8 @@ def add_tree(zf, base, relpath, recurse=True, prefix="", blank_tools=True,
                 continue
             if f.startswith("_") and f.endswith(".log.txt"):
                 continue   # 本地测试日志（如 _testrb.log.txt）不得混入发布包
+            if private_templates_only and not f.startswith(PRIVATE_KEEP_PREFIX):
+                continue   # private/ 只见样板：内控口径（rules/meta/词表）一律不进包
             fp = os.path.join(root, f)
             arc = os.path.relpath(fp, base).replace("\\", "/")
             _zip_write(zf, fp, prefix + arc if prefix else arc,
@@ -347,7 +360,7 @@ def verify_zip(zp):
       2. SKILL.md 恰 1 份且在技能目录下          → 多份或缺份都会 400
       3. 目录层级 ≤ 2（技能目录/二级目录/文件）    → 三级直接判「目录层级超限」拒收
       4. 体积 ≤ 3 MB                              → 平台上传上限
-      5. private/ 未混入                          → 企业内控口径不得外泄
+      5. private/ 只许样板、且样板必须齐          → 企业内控口径不得外泄；样板缺失即空承诺
     """
     bad = []
     with zipfile.ZipFile(zp) as zf:
@@ -366,9 +379,15 @@ def verify_zip(zp):
     mb = os.path.getsize(zp) / 1048576.0
     if mb > PLATFORM_MAX_MB:
         bad.append("体积 %.2f MB > 平台上限 %d MB" % (mb, PLATFORM_MAX_MB))
-    leaked = [n for n in names if n.startswith(SKILL_DIR + "/" + PRIVATE_DIR + "/")]
+    leaked = [n for n in names if n.startswith(SKILL_DIR + "/" + PRIVATE_DIR + "/")
+              and not os.path.basename(n).startswith(PRIVATE_KEEP_PREFIX)]
     if leaked:
-        bad.append("private/ 混入了 %d 个文件（企业内控口径，不得外发）" % len(leaked))
+        bad.append("private/ 混入了 %d 个内控口径文件（企业内控口径，不得外发），例如 %s"
+                   % (len(leaked), leaked[0]))
+    for _tpl in PRIVATE_TEMPLATES:
+        if (SKILL_DIR + "/" + PRIVATE_DIR + "/" + _tpl) not in names:
+            bad.append("包内缺私有库样板 private/%s——SKILL 与 README 都指向它，"
+                       "缺了使用者无从照着建库（样板不含任何企业口径，应当随包）" % _tpl)
     # VERSION.md（版本沿革，130 行历史版本表）**不得随包**（v3.26.2 定）：
     # 对外只给「当前是哪版、这版改了什么」，不给历史版本清单。与 history 剥离同一条口径，
     # 一个管 JSON、一个管文档——两处都得拦，否则「沿革不给看」只做到一半。
@@ -693,7 +712,9 @@ def build(base, outdir, include_private=False, tag=None, keep_tools=False, fmt="
     ]:
         dirs = list(dirs)
         with_private = include_private and os.path.isdir(priv_path)
-        if with_private:
+        # private/ 恒进打包树：默认只让样板（_template-*.md）过筛，口径一律挡在外面；
+        # --include-private 时才全量。区别只在下面的 private_templates_only 开关。
+        if os.path.isdir(priv_path):
             dirs.append(PRIVATE_DIR)
         zp = os.path.join(outdir, name)
         if os.path.exists(zp):
@@ -707,16 +728,21 @@ def build(base, outdir, include_private=False, tag=None, keep_tools=False, fmt="
             for d in dirs:
                 if os.path.isdir(os.path.join(base, d)):
                     add_tree(zf, base, d, recurse=(d not in NONREC_DIRS), prefix=prefix,
-                             blank_tools=not keep_tools, strip_history=True, report=blanked)
+                             blank_tools=not keep_tools, strip_history=True, report=blanked,
+                             private_templates_only=(d == PRIVATE_DIR and not with_private))
         with zipfile.ZipFile(zp) as zf:
             entries = zf.namelist()
         n_entry = len([n for n in entries if not n.endswith("/")])
         print("built", zp, "entries", len(entries))
         print("  [i] 结构：第一层 %s/（上架版规范），共 %d 个文件条目" % (SKILL_DIR, n_entry))
-        leaked_hit = [n for n in entries if n.startswith(SKILL_DIR + "/" + PRIVATE_DIR + "/")]
+        leaked_hit = [n for n in entries if n.startswith(SKILL_DIR + "/" + PRIVATE_DIR + "/")
+                      and not os.path.basename(n).startswith(PRIVATE_KEEP_PREFIX)]
+        tpl_hit = [n for n in entries if n.startswith(SKILL_DIR + "/" + PRIVATE_DIR + "/")]
         if leaked_hit:
-            print("  [警告] 本包内含 private/ 共 %d 个文件（企业内控口径）——请确认发布对象，勿对外发布！"
+            print("  [警告] 本包内含 private/ 内控口径共 %d 个文件——请确认发布对象，勿对外发布！"
                   % len(leaked_hit))
+        elif tpl_hit:
+            print("  [OK] private/ 仅随包 %d 份样板（企业内控口径未入包）" % len(tpl_hit))
         else:
             print("  [OK] 已排除 private/（企业内控口径未入包）")
         if blanked:
@@ -730,7 +756,7 @@ def build(base, outdir, include_private=False, tag=None, keep_tools=False, fmt="
                 print("  [FAIL] " + b)
             print("  [x] 出包自检未通过：请勿发布，修正后重打。")
             return False
-        print("  [OK] 出包自检通过：顶层／SKILL.md 计数／层级（≤%d 级）／体积（≤%d MB）／private 五项全过"
+        print("  [OK] 出包自检通过：顶层／SKILL.md 计数／层级（≤%d 级）／体积（≤%d MB）／private 仅样板 五项全过"
               % (PLATFORM_MAX_DEPTH, PLATFORM_MAX_MB))
         print("  [OK] 包内 version.json 只带 latest（history 与 VERSION.md 都不随包：历史不给看）")
 

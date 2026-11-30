@@ -56,3 +56,12 @@ DEV-RULES.实现对照.md
 CODEBUDDY.md
 CHANGELOG.md
 publish.py
+
+# ── 私有库：样板入仓、口径不入仓（2026-11-30）────────────────────────────
+# `_template-*` 是格式示范、不含任何企业口径，且**随发布包分发**，必须进版本库；
+# 使用者照着填出来的 rules.md／meta.md／deidentify-words.txt 是企业内控口径
+# （审批流、风控底线、商业底线条款），推到 public 仓库即无法收回。
+# 故整体忽略再放行样板——判据与 pack.py 的 PRIVATE_KEEP_PREFIX 同源同义。
+# ⚠ 若你要把自建私有库也做版本管理（私有 fork），用 `git add -f` 或改本节规则。
+doc-compliance-review/private/*
+!doc-compliance-review/private/_template-*

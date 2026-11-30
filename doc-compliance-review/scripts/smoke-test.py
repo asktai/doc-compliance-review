@@ -648,13 +648,13 @@ def _inject_gate_tests(tmp):
             # 改副本 core/03-ai-tells.md 的条数声明
             _md = os.path.join(base, "core", "03-ai-tells.md")
             _msrc = open(_md, encoding="utf-8").read()
-            _mbad = _msrc.replace("规则组数：5 组／**规则条数**：33 条",
-                                  "规则组数：5 组／**规则条数**：30 条", 1)
+            _mbad = _msrc.replace("规则组数：6 组／**规则条数**：54 条",
+                                  "规则组数：6 组／**规则条数**：50 条", 1)
             if _mbad != _msrc:
                 open(_md, "w", encoding="utf-8").write(_mbad)
                 bad, errs, _ = run_gate("ai_tells")
-                hit = any("去AI味规则库" in m and "30 条" in m for m in errs)
-                case("反向注入⑲：去AI味规则库条数漂移（33→30）→ 必须红",
+                hit = any("去AI味规则库" in m and "50 条" in m for m in errs)
+                case("反向注入⑲：去AI味规则库条数漂移（54→50）→ 必须红",
                      hit, "已报条数不一致", "未报；" + (bad or "errs=%s" % errs))
                 open(_md, "w", encoding="utf-8").write(_msrc)
             else:
@@ -3591,7 +3591,185 @@ def main():
     except Exception as e:                                     # noqa: BLE001
         check("名分守卫自检", False, repr(e))
 
+    # --- 3.75 description 六词守卫（新增能力触发词纳入必含清单 + 反向注入）---
+    print("\n[3.75] description 能力触发词守卫（六词纳入必含清单 / 反向注入）")
+    try:
+        import tempfile as _tf
+        _g = _tf.mkdtemp(prefix="dcr-trigger-")
+        _gskill = os.path.join(_g, "skill")
+        shutil.copytree(os.path.dirname(HERE), _gskill)
+        _ggate = os.path.join(_gskill, "scripts", "check.py")
+        _gsk = os.path.join(_gskill, "SKILL.md")
+        _gb = open(_gsk, "rb").read()
+        _tb = _gb.decode("utf-8")
+        _SIX = ["归纳", "沉淀", "口径", "拟真", "去AI味", "预读"]
+
+        def _drop_desc_words(text, words):
+            # 只从 description 那一行删掉指定词的所有出现，其余正文不动。
+            lines = text.split("\n")
+            for i, ln in enumerate(lines):
+                if ln.startswith("description:"):
+                    for _w in words:
+                        ln = ln.replace(_w, "")
+                    lines[i] = ln
+                    return "\n".join(lines)
+            return text
+
+        # (a) 正向：完整副本门禁须绿（六词加进 MUST 后不误报）
+        _gp = run([PY, _ggate])
+        check("六词守卫：完整副本门禁绿（纳入必含清单不误报）",
+              _gp.returncode == 0, tail_line(_gp.stdout))
+
+        # (b) 反向注入 1：六词全删 → 须报错且六词全被点名（证明六个都在 MUST 里）
+        try:
+            open(_gsk, "wb").write(_drop_desc_words(_tb, _SIX).encode("utf-8"))
+            _r1 = run([PY, _ggate])
+            _o1 = (_r1.stdout or "") + (_r1.stderr or "")
+            _named = [w for w in _SIX if w in _o1]
+            check("注入[description 删六词] 门禁须六词全点名（纳入必含清单有区分度）",
+                  _r1.returncode != 0 and len(_named) == 6,
+                  "点名 %d/6：%s | %s" % (len(_named), "、".join(_named), tail_line(_o1)))
+        finally:
+            open(_gsk, "wb").write(_gb)
+
+        # (c) 反向注入 2：只删「拟真」→ 须点名拟真（单词粒度，非笼统报错）
+        try:
+            open(_gsk, "wb").write(_drop_desc_words(_tb, ["拟真"]).encode("utf-8"))
+            _r2 = run([PY, _ggate])
+            _o2 = (_r2.stdout or "") + (_r2.stderr or "")
+            check("注入[只删拟真] 门禁须点名拟真（单词粒度有区分度）",
+                  _r2.returncode != 0 and "拟真" in _o2 and "丢了触发词" in _o2,
+                  tail_line(_o2))
+        finally:
+            open(_gsk, "wb").write(_gb)
+
+        # (d) 反向注入 3：只删「去AI味」→ 须点名去AI味
+        try:
+            open(_gsk, "wb").write(_drop_desc_words(_tb, ["去AI味"]).encode("utf-8"))
+            _r3 = run([PY, _ggate])
+            _o3 = (_r3.stdout or "") + (_r3.stderr or "")
+            check("注入[只删去AI味] 门禁须点名去AI味（单词粒度有区分度）",
+                  _r3.returncode != 0 and "去AI味" in _o3 and "丢了触发词" in _o3,
+                  tail_line(_o3))
+        finally:
+            open(_gsk, "wb").write(_gb)
+
+        # (e) 反向注入 4：提示词版「归纳」入口删掉能力边界声明 → 须报错
+        _gpv = os.path.join(_gskill, "文档合规审查助手AI合同提示词版.md")
+        _pv_b = open(_gpv, "rb").read()
+        try:
+            _t = _pv_b.decode("utf-8").replace("不做跨文档归纳", "可做跨文档归纳", 1)
+            open(_gpv, "wb").write(_t.encode("utf-8"))
+            _r4 = run([PY, _ggate])
+            _o4 = (_r4.stdout or "") + (_r4.stderr or "")
+            check("注入[提示词版归纳删边界] 门禁须报错（能力边界守卫有区分度）",
+                  _r4.returncode != 0 and "归纳" in _o4 and "能力边界" in _o4,
+                  tail_line(_o4))
+        finally:
+            open(_gpv, "wb").write(_pv_b)
+
+        # (f) 反向注入 5：完整版删「首轮主动出菜单」规则 → 须报错
+        try:
+            _t = _tb.replace("首轮主动出菜单", "首轮被动出菜单", 1)
+            open(_gsk, "wb").write(_t.encode("utf-8"))
+            _r5 = run([PY, _ggate])
+            _o5 = (_r5.stdout or "") + (_r5.stderr or "")
+            check("注入[完整版删首轮主动出菜单] 门禁须报错（首轮规则守卫有区分度）",
+                  _r5.returncode != 0 and "首轮主动出菜单" in _o5,
+                  tail_line(_o5))
+        finally:
+            open(_gsk, "wb").write(_gb)
+
+        # (g) 反向注入 6：提示词版删「首轮主动出菜单」规则 → 须报错
+        try:
+            _t = _pv_b.decode("utf-8").replace("首轮主动出菜单", "首轮被动出菜单", 1)
+            open(_gpv, "wb").write(_t.encode("utf-8"))
+            _r6 = run([PY, _ggate])
+            _o6 = (_r6.stdout or "") + (_r6.stderr or "")
+            check("注入[提示词版删首轮主动出菜单] 门禁须报错（两版同步守卫有区分度）",
+                  _r6.returncode != 0 and "提示词版缺" in _o6 and "首轮主动出菜单" in _o6,
+                  tail_line(_o6))
+        finally:
+            open(_gpv, "wb").write(_pv_b)
+
+        # (h) 反向注入 7：完整版 description 退回旧技术卖点开头 → 须报错
+        try:
+            _cur = open(_gsk, "rb").read().decode("utf-8")
+            _t = _cur.replace("文档合规审查助手AI合同——【审前】",
+                              "文档合规审查助手AI合同（作者：胡皓）——给每天要看合同的人。法条逐条比对本地原文、不靠模型记忆；【审前】", 1)
+            open(_gsk, "wb").write(_t.encode("utf-8"))
+            _r7 = run([PY, _ggate])
+            _o7 = (_r7.stdout or "") + (_r7.stderr or "")
+            check("注入[功能清单退回技术卖点开头] 门禁须报错（概述栏功能前置守卫有区分度）",
+                  _r7.returncode != 0 and "退回旧技术卖点" in _o7,
+                  tail_line(_o7))
+        finally:
+            open(_gsk, "wb").write(_gb)
+
+        # (i) 反向注入 8：完整版删一个功能分组锚点 → 须报错
+        try:
+            _cur = open(_gsk, "rb").read().decode("utf-8")
+            _t = _cur.replace("【处置】", "【结尾】", 1)
+            open(_gsk, "wb").write(_t.encode("utf-8"))
+            _r8 = run([PY, _ggate])
+            _o8 = (_r8.stdout or "") + (_r8.stderr or "")
+            check("注入[删一个功能分组] 门禁须报错（六组齐备守卫有区分度）",
+                  _r8.returncode != 0 and "功能分组缺" in _o8,
+                  tail_line(_o8))
+        finally:
+            open(_gsk, "wb").write(_gb)
+
+        # (j) 反向注入 9：提示词版删一种高级写法（全-C）→ 须报错
+        try:
+            _cur = open(_gpv, "rb").read().decode("utf-8")
+            _t = _cur.replace("`全-C`（全选但排除 C）｜", "", 1)
+            open(_gpv, "wb").write(_t.encode("utf-8"))
+            _r9 = run([PY, _ggate])
+            _o9 = (_r9.stdout or "") + (_r9.stderr or "")
+            check("注入[提示词版删高级写法全-C] 门禁须报错（高级写法守卫有区分度）",
+                  _r9.returncode != 0 and "高级写法" in _o9,
+                  tail_line(_o9))
+        finally:
+            open(_gpv, "wb").write(_pv_b)
+        shutil.rmtree(_g, ignore_errors=True)
+    except Exception as e:                                     # noqa: BLE001
+        check("六词守卫自检", False, repr(e))
+
     # --- 3.5 版本与依赖（分发与落地成本）---
+    # --- 3.76 润色引擎两档（v3.47.10：去AI味与法言法语同一条引擎、按档取组）---
+    print("\n[3.76] 润色引擎两档（去AI味／法言法语）")
+    try:
+        import tempfile as _tf
+        _pdir = _tf.mkdtemp(prefix="dcr-polish-")
+        _pt = os.path.join(_pdir, "sample.txt")
+        open(_pt, "w", encoding="utf-8").write(
+            "关于本合同的说明：乙方赔钱的事到时候再说，打官司也没问题。\n"
+            "综上所述，双方应深入探讨，相关法律法规另有规定。\n")
+        _apo = os.path.join(HERE, "ai-tells.py")
+        _pg = run([PY, _apo, _pt])
+        _pgo = _pg.stdout or ""
+        check("润色：默认档仍跑 A/B/C/D/X 五组（去AI味原文案不变）",
+              _pg.returncode == 0 and "去AI味特征" in _pgo and "综上所述" in _pgo,
+              head_lines(_pgo))
+        check("润色：默认档不含 E 组白话判据（加档不改既有行为）",
+              "打官司" not in _pgo and "赔钱" not in _pgo, "默认档误跑 E 组")
+        _pl = run([PY, _apo, _pt, "--style", "legal"])
+        _plo = _pl.stdout or ""
+        check("润色：--style legal 命中白话并给规范写法方向",
+              _pl.returncode == 0 and "法言法语" in _plo
+              and "打官司" in _plo and "提起诉讼" in _plo, head_lines(_plo))
+        _pa = run([PY, _apo, _pt, "--style", "all", "--json"])
+        _pao = _pa.stdout or ""
+        check("润色：--style all 两档合并（A 组与 E 组同现）",
+              _pa.returncode == 0 and '"group": "A"' in _pao and '"group": "E"' in _pao,
+              "两档未合并")
+        _pn = run([PY, _apo, _pt, "--style", "no-such-style"])
+        check("润色：未知风格档被命令行拒（退出码 2，不静默回落）",
+              _pn.returncode == 2, "退出码 %d" % _pn.returncode)
+        shutil.rmtree(_pdir, ignore_errors=True)
+    except Exception as e:                                     # noqa: BLE001
+        check("润色引擎两档自检", False, repr(e))
+
     print("\n[3.5] 版本与依赖")
     try:
         v = run([PY, os.path.join(HERE, "version.py")])

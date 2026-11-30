@@ -32,7 +32,7 @@
 | `imbalance.py` | 17 | 失衡画像 |
 | `format-engine.py` | 18 | 格式 |
 | `style-engine.py` | 19 | 风格 |
-| `ai-tells.py` | 20 | 去AI味 |
+| `ai-tells.py` | 20 | 润色（去AI味 · 法言法语） |
 
 > 上表 24 行是**脚本数**（含兼挂引擎 11/12/13 的 `make-docx` 只列一次、引擎 1/7/10 各两个脚本）——
 > 引擎仍是 20 个，编号与能力数不变。
