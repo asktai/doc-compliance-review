@@ -3,27 +3,40 @@
   "product": "文档合规审查助手AI合同",
   "skill_id": "doc-compliance-review",
   "latest": {
-    "version": "3.47.10",
+    "version": "3.47.11",
     "date": "2026-11-30",
-    "summary": "私有库补打样样板并随包（口径仍不出包）＋润色引擎增法言法语档（E 组 21 条白话判据）；项数 389→394",
+    "summary": "修上传被拦的入口：故障排查表补 17416 等四行，§7.4 重写为可执行三步，去掉写死版本号的过期示例；项数 394→396",
     "changes": [
-      "私有库补两件样板 private/_template-rules.md 与 _template-meta.md：含第一条打样规则 PR-01（争议解决约定「原告方所在地」时须缀「以起诉时原告住所地为准」，附原话→定稿四处改动理由），随包分发；内控口径（rules.md／meta.md／词表）仍一律排除",
-      "pack.py 改为按文件名前缀放行：private/ 下只有 _template-* 进包，出包自检第 5 项由「private/ 未混入」升级为「仅样板混入且样板须齐」，缺一件即出包失败（样板缺失＝SKILL 与 README 的空承诺）",
-      "check.py 新增私有库样板存在性守卫（源侧缺件即红，不等打包才发现），_sec_private_not_packed 增白名单咬合（丢 PRIVATE_KEEP_PREFIX 即报）",
-      "润色引擎：ai-tells 定位由「去AI味」升级为「润色引擎」，新增 legal 档——规则库加 E 组「非法言法语表述」21 条（赔钱→赔偿损失／打官司→提起诉讼／说了算→以……为准／到时候→届期），5 组 33 条变 6 组 54 条",
-      "--style ai-tell（默认，仍跑 A/B/C/D/X 五组，命中结果与上版一字不差）／legal（D＋E）／all（全跑）；只报位置与规范写法方向，不代改文本",
-      "json↔md↔引擎三方白名单与条数声明同步（含 E）；新增冒烟 3.76 组 5 项：两档分别命中、默认档不误跑 E 组、all 合并、未知名被命令行拒",
-      "顺带补同类空承诺：README 指过的去企业化词表母版改为 private/_template-deidentify-words.txt（随包，含三条边界说明）",
-      "verify-dist.py 的「包内混入 private/」判据同步放宽为「非 _template-* 才算混入」，变异注入仍用 private/x.txt 验证区分度不降",
-      "冒烟项数 389→394（新增 3.76 组 5 项）；文档 10 处项数同步"
+      "安装使用教程 §六「故障排查（安装向）」补四行：17416 同版本不可重传／名称非 ASCII（平台专用包）／缺 SKILL.md 或多套一层／体积与层级超限——上传失败的人第一反应该查这张表，而它原先把这一条漏在「升级与卸载」章",
+      "§7.4 报错示例由写死的具体版本号改为 <库里那一份的版本>，sha256 命令示例改为通配——示例写死版本号，升一版就成过期示例，正是这节自己要防的滞后；同时删掉与本节重复的一条",
+      "check.py 新增 check_upload_conflict_guide：表内须有 17416、§7.4 须在、两条出路（删除／递增）须齐、示例不得写死版本号，四项任一不满足即红",
+      "冒烟新增㉘㉙ 两项反向注入（删表行必红／示例写死必红），并把 upload_conflict 加进注入跑器分支；项数 394→396",
+      "README 常见问题补第 14 条（上传被拦怎么判、往哪走），SKILL.md 的「手册→读 README」路由即可覆盖此类提问"
     ],
     "download_page": "https://github.com/asktai/doc-compliance-review/releases",
     "files": {
-      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.10/doc-compliance-review_v3.47.10_20261130.skill",
-      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.10/doc-compliance-review_v3.47.10_20261130.zip"
+      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.11/doc-compliance-review_v3.47.11_20261130.skill",
+      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.11/doc-compliance-review_v3.47.11_20261130.zip"
     }
   },
   "history": [
+    {
+      "version": "v3.47.11",
+      "date": "2026-11-30",
+      "summary": "修上传被拦的入口：故障排查表补 17416 等四行，§7.4 重写为可执行三步，去掉写死版本号的过期示例；项数 394→396",
+      "changes": [
+        "安装使用教程 §六「故障排查（安装向）」补四行：17416 同版本不可重传／名称非 ASCII（平台专用包）／缺 SKILL.md 或多套一层／体积与层级超限——上传失败的人第一反应该查这张表，而它原先把这一条漏在「升级与卸载」章",
+        "§7.4 报错示例由写死的具体版本号改为 <库里那一份的版本>，sha256 命令示例改为通配——示例写死版本号，升一版就成过期示例，正是这节自己要防的滞后；同时删掉与本节重复的一条",
+        "check.py 新增 check_upload_conflict_guide：表内须有 17416、§7.4 须在、两条出路（删除／递增）须齐、示例不得写死版本号，四项任一不满足即红",
+        "冒烟新增㉘㉙ 两项反向注入（删表行必红／示例写死必红），并把 upload_conflict 加进注入跑器分支；项数 394→396",
+        "README 常见问题补第 14 条（上传被拦怎么判、往哪走），SKILL.md 的「手册→读 README」路由即可覆盖此类提问"
+      ],
+      "download_page": "https://github.com/asktai/doc-compliance-review/releases",
+      "files": {
+        "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.11/doc-compliance-review_v3.47.11_20261130.skill",
+        "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.11/doc-compliance-review_v3.47.11_20261130.zip"
+      }
+    },
     {
       "version": "v3.47.10",
       "date": "2026-11-30",
@@ -1365,5 +1378,5 @@
   ],
   "_维护说明": "出包后请同步更新本文件（latest 段与 history）。真源是 SKILL.md 的 version 与 VERSION.md 的沿革；本文件是'对外公布的清单'，须与真源一致，否则使用者会被引向旧版。",
   "schema": 1,
-  "version": "3.47.10"
+  "version": "3.47.11"
 }

@@ -253,6 +253,8 @@ try:
         m._check_questionnaire_libraries()
     elif which == "ver_pre":
         m.check_version_consistency()
+    elif which == "upload_conflict":
+        m.check_upload_conflict_guide()
     elif which == "manifest":
         # v3.35.2：清单门禁的结论有一半落在 INFO 里（「已配置」还是「未配下载页」），
         # 只回传 errs/warns 就验不到「守卫有没有撒谎」，故下方一并回传 infos。
@@ -745,6 +747,41 @@ def _inject_gate_tests(tmp):
                 _f.write(_vorig)
     else:
         out.append(("反向注入㉓：预写版本号判据 → 必须红", False, "注入点未命中"))
+
+    # ㉘㉙ 上传冲突排查的入口与示例（2026-11-30，上传技能包报 17416 时暴露的缺口）：
+    #      §7.4 早就写对了，但它在「七、升级与卸载」章下，而上传失败的第一反应该是
+    #      「六、故障排查（安装向）」——那张表里没有这一行，等于没写。入口补进表后在此咬住。
+    #      注入前先从源恢复真件：本组之前的注入会改写 SKILL.md/README，
+    #      带着别人打瘸的副本跑，报的可能是另一处，命中就成了假绿。
+    _tp = os.path.join(base, "安装使用教程.md")
+    try:
+        shutil.copy(os.path.join(os.path.dirname(HERE), "安装使用教程.md"), _tp)
+    except Exception as e:                                      # noqa: BLE001
+        out.append(("反向注入㉘㉙：恢复教程真件", False, repr(e)))
+    _tsrc = open(_tp, encoding="utf-8").read()
+
+    _tbad = re.sub(r"(?m)^\| 上传报 `17416[^\n]*\n", "", _tsrc, count=1)
+    if _tbad != _tsrc:
+        open(_tp, "w", encoding="utf-8").write(_tbad)
+        bad, errs, _ = run_gate("upload_conflict")
+        hit = any("17416" in m and "故障排查" in m for m in errs)
+        case("反向注入㉘：故障排查表删掉 17416 行 → 必须红",
+             hit, "已报入口缺口", "未报；" + (bad or "errs=%s" % errs))
+        open(_tp, "w", encoding="utf-8").write(_tsrc)
+    else:
+        out.append(("反向注入㉘：17416 表行 → 必须红", False, "注入点未命中"))
+
+    _tbad2 = _tsrc.replace("already at version <库里那一份的版本>",
+                           "already at version 3.0.0", 1)
+    if _tbad2 != _tsrc:
+        open(_tp, "w", encoding="utf-8").write(_tbad2)
+        bad, errs, _ = run_gate("upload_conflict")
+        hit = any("写死" in m for m in errs)
+        case("反向注入㉙：§7.4 报错示例写死版本号 → 必须红（示例会过期）",
+             hit, "已报示例写死", "未报；" + (bad or "errs=%s" % errs))
+        open(_tp, "w", encoding="utf-8").write(_tsrc)
+    else:
+        out.append(("反向注入㉙：写死版本示例 → 必须红", False, "注入点未命中"))
 
     # ㉕—㉗ 版本清单门禁的三态（v3.35.2）
     # 起因：清单校验原先只有「占位／其他」两分支——**空值掉进 else，被报成「下载页已配置」**。

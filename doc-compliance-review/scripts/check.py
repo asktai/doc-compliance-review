@@ -2508,6 +2508,54 @@ def check_package_fields():
         info("出包文件名示例：文档中的版本段与当前版本一致、形态合规（%s）" % tag)
 
 
+def check_upload_conflict_guide():
+    """安装向故障排查表须有 17416（同版本不可重传），且 §7.4 须把两条出路写全。
+
+    为什么立这条（2026-11-30，开发者上传技能包被拦：
+    `17416: skill "文档合规审查助手AI合同" is already at version X`）：
+    §7.4 早就写清了处置，但它在「七、升级与卸载」章下——**上传失败的人不会去升级章找**，
+    第一反应该是「六、故障排查（安装向）」，而那张表里偏没有这一行。
+    文档写对了、位置放错了，效果等于没写；且 §7.4 原来的报错示例写死了某个具体版本号，
+    每升一版就变成"过期示例"，正是它自己要防的那种滞后。故在此一并咬住：
+    表行被删／§7.4 被删／两条出路缺一／示例又写死版本号，都当场报。
+    """
+    p = os.path.join(ROOT, "安装使用教程.md")
+    if not os.path.exists(p):
+        return
+    t = _read(p)
+    ok = True
+
+    m = re.search(r"(?m)^##\s*六、故障排查（安装向）\s*$", t)
+    if not m:
+        err("安装使用教程.md 找不到「六、故障排查（安装向）」章——上传失败的首要入口没了")
+        return
+    nxt = re.search(r"(?m)^##\s", t[m.end():])
+    seg = t[m.end(): m.end() + (nxt.start() if nxt else 4000)]
+    if "17416" not in seg:
+        err("故障排查表里没有 17416（同版本不可重传）这一行——"
+            "上传失败的人只会查这张表，§7.4 在升级章里等不到他")
+        ok = False
+
+    m74 = re.search(r"(?m)^###\s*7\.4[^\n]*17416[^\n]*$", t)
+    if not m74:
+        err("安装使用教程.md 缺 §7.4「覆盖安装传不上去（报错 17416）」——"
+            "本技能自己踩过两次，删了这节下次还得现猜")
+        ok = False
+    else:
+        nxt2 = re.search(r"(?m)^###?\s", t[m74.end():])
+        seg74 = t[m74.end(): m74.end() + (nxt2.start() if nxt2 else 3000)]
+        if "删除" not in seg74 or "递增" not in seg74:
+            err("§7.4 没把两条出路写全（删旧重传／升版本再传），只说一条等于让人卡住")
+            ok = False
+        if re.search(r"already at version\s+\d", seg74):
+            err("§7.4 的报错示例又写死了具体版本号——升一次版就成过期示例，"
+                "应写 <库里那一份的版本>")
+            ok = False
+
+    if ok:
+        info("安装向故障排查：17416 已入表（上传失败不必翻到升级章）、§7.4 两条出路齐备")
+
+
 def _check_questionnaire_libraries():
     """开场清单「加载库」一题须列全内置行业库；清单题号须连续 1–11。
 
@@ -5174,6 +5222,7 @@ def main():
         check_gitignore()
         check_skill_ext_lowercase()
         check_version_consistency()
+        check_upload_conflict_guide()
         _check_questionnaire_libraries()
         check_manifest_version()
         check_update_source()
