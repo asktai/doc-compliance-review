@@ -754,7 +754,7 @@ SEC_MATRIX = (
     ("M6", "输出隔离（按文档名分目录，多客户不混放）", "产物层",
      ("输出隔离", "限权"), _sec_output_isolated, None, "机械"),
     ("M7", "私有库默认空（不参与审查）", "数据层",
-     ("私有库默认空", "空库"), None, ("check_security", r"PR-\\d+"), "弱"),
+     ("私有库默认空", "空库"), None, ("_private_rule_rows", r"PR-\\d\+\|\[A-Za-z\]"), "弱"),
     ("M8", "不留缓存（脚本禁止生成 __pycache__）", "代码层",
      ("无缓存留痕", "__pycache__"), None, ("_check_no_bytecode", "dont_write_bytecode"), "弱"),
     ("M9", "脚本防篡改（指纹基线覆盖全部脚本）", "代码层",
@@ -954,6 +954,21 @@ def check_hardcoded_paths():
         info("路径外置: 无残留盘符硬编码")
 
 
+def _private_rule_rows(txt):
+    """数私有库里**真正生效的规则行**——只认表格第一列是 `PR-\\d+` 或 `<ID>@private` 的行。
+
+    v3.47.12 前的写法是 `startswith("|") and re.search(r"PR-\\d+", l)`：
+    只要行里任何位置出现 PR-01 就算一条。于是「三份落点表」「变更记录」这类
+    提及 PR-01 的表格行一并被计入——1 条规则报成 4 条（2026-12-01 使用者
+    体检报告 §4.4 实证）。提示行的数字对外引用会误导，故按**首列 ID** 认。
+
+    与 `rules-mine.py` 的 RULES_HEADER 咬合：`| ID | 触发条件 | 评级 | …`，
+    ID 列不是规则 ID 的行（表头、分隔线、变更记录）一律不算。
+    """
+    return [l for l in (txt or "").splitlines()
+            if re.match(r"^\|\s*(?:PR-\d+|[A-Za-z]\w*@private)\s*\|", l.strip())]
+
+
 def check_security():
     """安全项：私有库空态、映射表隔离目录、缓存残留。"""
     rules = []
@@ -962,8 +977,7 @@ def check_security():
         if not os.path.exists(p):
             continue
         txt = re.sub(r"<!--.*?-->", "", _read(p), flags=re.S)   # 注释内示例不计入生效规则
-        rules += [l for l in txt.splitlines()
-                  if l.strip().startswith("|") and re.search(r"PR-\d+", l)]
+        rules += _private_rule_rows(txt)
     if rules:
         info("私有库: 含 %d 条内控规则（打包分发请用 --include-private 显式确认）" % len(rules))
     else:

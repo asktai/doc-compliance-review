@@ -432,13 +432,16 @@ def _inject_gate_tests(tmp):
         out.append((name, hit, hit_detail if hit else miss_detail))
 
     # ⑤ 锚点型加固（v3.23.4 复盘实测①）：只验"函数还在"是不够的——
-    #    把 check_security() 里私有库的判据行掏空，M7 必须红（旧写法照样全绿）。
-    if rewrite("check.py", 'and re.search(r"PR-\d+", l)]', "and False]"):
+    #    把私有库判据行掏空，M7 必须红（旧写法照样全绿）。
+    #    v3.47.12：判据从 check_security() 挪到 _private_rule_rows() 后，注入点同步换到
+    #    该函数的首列 ID 正则（不再用「行内含 PR-\d+」的旧写法）。
+    _priv_needle = r"PR-\d+|[A-Za-z]\w*@private"
+    if rewrite("check.py", _priv_needle, "XXX"):
         bad, errs, _ = run_gate("sec_matrix")
         hit = any("M7" in m and "判据行" in m for m in errs)
-        case("反向注入⑤：掏空 check_security() 里的私有库判据行 → M7 必须红",
+        case("反向注入⑤：掏空 _private_rule_rows() 的首列 ID 判据 → M7 必须红",
              hit, "已报 M7 判据行丢失", "未报；" + (bad or "errs=%s" % errs))
-        rewrite("check.py", "and False]", 'and re.search(r"PR-\d+", l)]')
+        rewrite("check.py", "XXX", _priv_needle)
     else:
         out.append(("反向注入⑤：掏空私有库判据行 → M7 必须红", False, "注入点未命中"))
 
@@ -964,11 +967,17 @@ def main():
                 for sub in ("预处理执行", "取出可审文本", "内容可识别（关键词命中）"):
                     skip(f"{label} {sub}", "快速档已跳过（耗时项；跑全量档加 --full）")
                 continue
+            # 缺依赖时也按三项逐项 SKIP（与快速档／样本缺失分支同形）。
+            # v3.47.12 前这两条只记 1 项「提取并可审」，而依赖齐全时是 3 项，
+            # 于是同一份技能 Windows 上跑 390、Linux 上跑 396——README 写哪个都不对，
+            # 使用者拿到「差 6 项」的报告只会以为包有问题。项数守恒优先于日志好看。
             if need_ocr and not ocr_ok:
-                skip(f"{label} 提取并可审（需 Poppler + Tesseract）", "可选依赖缺失，补齐后重跑")
+                for sub in ("预处理执行", "取出可审文本", "内容可识别（关键词命中）"):
+                    skip(f"{label} {sub}", "可选依赖缺失（Poppler + Tesseract），补齐后重跑")
                 continue
             if need_soffice and not tools.get("soffice"):
-                skip(f"{label} 提取并可审（需 LibreOffice 转换 .doc）", "依赖缺失，补齐后重跑")
+                for sub in ("预处理执行", "取出可审文本", "内容可识别（关键词命中）"):
+                    skip(f"{label} {sub}", "依赖缺失（LibreOffice 转换 .doc），补齐后重跑")
                 continue
             r = run([PY, os.path.join(HERE, "preprocess.py"), p, "--out", sample_out])
             if not check(f"{label} 预处理执行", r.returncode == 0,
@@ -3465,6 +3474,36 @@ def main():
 
     # --- 3.73 口径归纳入库闸门（v3.47.3：未确认不写，六道闸门 + 反向注入）---
     print("\n[3.73] 口径归纳入库闸门（preview 不写库 / 六道拒绝 / TOCTOU / 注入）")
+    # v3.47.12：原实现两处写死 r"令牌：(/[^\s]+)"，只认 POSIX 绝对路径；Windows 下
+    # rules-mine.py 打印 `令牌：C:/Users/...`，正则不中 → _tokp 为空 → 8 项连锁假红。
+    # 改为抓任意非空白串，再由 _tok_in_mined() 用 commonpath 判断是否落在隔离目录。
+    def _tok_path(out):
+        m = re.search(r"令牌：(\S+)", out or "")
+        return m.group(1) if m else ""
+
+    def _tok_in_mined(path, root=None):
+        # root 可显式传入：本组用例在 3.73 段设置 DCR_MINED_DIR 之前就要验证归属判定，
+        # 而后面归纳闸门用例自己会设置／清理该环境变量，两者不能互相污染。
+        root = os.path.abspath(os.path.normcase(
+            root or os.environ.get("DCR_MINED_DIR", "")))
+        try:
+            p = os.path.abspath(os.path.normcase(path))
+            return bool(root) and os.path.commonpath([p, root]) == root
+        except (ValueError, TypeError):
+            return False
+
+    check("令牌路径提取：POSIX 绝对路径（旧行为不回退）",
+          _tok_path("令牌：/tmp/dcr/tokens/t.json") == "/tmp/dcr/tokens/t.json",
+          "POSIX 路径抓不到")
+    check("令牌路径提取：Windows 盘符路径（v3.47.12 修）",
+          _tok_path("令牌：C:/Users/ADME/.dcr-mined/tokens/t.json")
+          == "C:/Users/ADME/.dcr-mined/tokens/t.json",
+          "Windows 盘符路径抓不到——归纳闸门 8 项会连锁假红")
+    _probe_root = os.path.join(tempfile.gettempdir(), "dcr-tok-probe")
+    check("令牌路径归属：盘符路径按 commonpath 判隔离目录（大小写不敏感）",
+          _tok_in_mined(os.path.join(_probe_root, "tokens", "t.json"), _probe_root)
+          and not _tok_in_mined(os.path.join(_probe_root + "-other", "t.json"), _probe_root),
+          "隔离目录判定不稳")
     try:
         import tempfile as _tf
         _rm = _tf.mkdtemp(prefix="dcr-rmine-")
@@ -3493,17 +3532,17 @@ def main():
         _pv = run([PY, _rmpy, "preview", "--cand", _cand])
         _pvo = _pv.stdout or ""
         _ms = re.search(r"会话码\s*([0-9A-F]{6})", _pvo)
-        _tok = re.search(r"令牌：(/[^\s]+)", _pvo)
+        _tok = _tok_path(_pvo)
+        _tokp = _tok or ""
         check("归纳闸门：preview 出建议卡（会话码＋确认码 A/B）",
               _pv.returncode == 0 and bool(_ms) and "A [" in _pvo and "B [" in _pvo,
               head_lines(_pvo))
         check("归纳闸门：preview 不建 private/（未确认不落盘）",
               not os.path.exists(os.path.join(_rmskill, "private")), "private/ 不存在")
         check("归纳闸门：preview 令牌落隔离目录（不在 private 内）",
-              bool(_tok) and os.path.dirname(_tok.group(1)).startswith(os.environ["DCR_MINED_DIR"]),
-              _tok.group(1) if _tok else "无令牌")
+              bool(_tokp) and _tok_in_mined(_tokp),
+              _tokp or "无令牌")
         _sess = _ms.group(1) if _ms else ""
-        _tokp = _tok.group(1) if _tok else ""
 
         # (b) 五道拒绝：任一条不满足都不写库
         _deny = [
@@ -3537,12 +3576,12 @@ def main():
 
         # (d) TOCTOU：预览后改动 rules.md → commit 须拒
         _pv2 = run([PY, _rmpy, "preview", "--cand", _cand])
-        _tok2 = re.search(r"令牌：(/[^\s]+)", _pv2.stdout or "")
+        _tok2 = _tok_path(_pv2.stdout or "")
         _sess2 = re.search(r"会话码\s*([0-9A-F]{6})", _pv2.stdout or "")
         if _tok2 and _sess2:
             with open(_rules, "a", encoding="utf-8") as _f:
                 _f.write("<!-- 事后改动 -->\n")
-            _r3 = run([PY, _rmpy, "commit", "--token", _tok2.group(1),
+            _r3 = run([PY, _rmpy, "commit", "--token", _tok2,
                        "--confirm", "入库 %s B" % _sess2.group(1), "--pick", "B"])
             check("归纳闸门：预览后库被改 → TOCTOU 拒写",
                   _r3.returncode == 3 and "预览后" in (_r3.stdout or ""),
@@ -3573,6 +3612,26 @@ def main():
     except Exception as e:                                     # noqa: BLE001
         check("口径归纳入库闸门自检", False, repr(e))
         os.environ.pop("DCR_MINED_DIR", None)
+
+    # 私有库计数口径（v3.47.12）：v3.47.11 前按「行内含 PR-\d+」计数，
+    # 变更记录与落点表提及 PR-01 也被算作规则——1 条报成 4 条（使用者体检 §4.4）。
+    # 现在只认表格首列 ID；这里直接拿 check.py 的真函数验，不用看提示行猜。
+    try:
+        # 注意：主流程的 `m` 早已被 re.search 覆盖成 Match 对象，这里另起一个模块名加载真 check.py。
+        import importlib.util as _ilu_priv
+        _sp_priv = _ilu_priv.spec_from_file_location(
+            "_priv_count_probe", os.path.join(HERE, "check.py"))
+        _mod_priv = _ilu_priv.module_from_spec(_sp_priv)
+        _sp_priv.loader.exec_module(_mod_priv)
+        _cnt = _mod_priv._private_rule_rows(
+            "# 私有库\n\n| ID | 触发条件 | 评级 |\n|---|---|---|\n"
+            "| PR-01 | 管辖约定 | ★★ |\n"
+            "| 2026-11-30 | PR-01 首次录入 | — |\n"
+            "| 落点表 A | 见 PR-01 的适用合同 | — |\n")
+        check("私有库计数只认首列 ID（变更记录/落点表提及不误计）",
+              len(_cnt) == 1, "实计 %d 条（应为 1）" % len(_cnt))
+    except Exception as e:                                     # noqa: BLE001
+        check("私有库计数口径自检", False, repr(e))
 
     # --- 3.74 脚本名分对照表守卫（引擎复盘：37 脚本全覆盖 + 反向注入）---
     print("\n[3.74] 脚本名分对照表（ROSTER 覆盖 / 引擎号咬合 / E2 计数 / 注入）")
