@@ -255,6 +255,8 @@ try:
         m.check_version_consistency()
     elif which == "upload_conflict":
         m.check_upload_conflict_guide()
+    elif which == "revision_base":
+        m.check_revision_baseline()
     elif which == "manifest":
         # v3.35.2：清单门禁的结论有一半落在 INFO 里（「已配置」还是「未配下载页」），
         # 只回传 errs/warns 就验不到「守卫有没有撒谎」，故下方一并回传 infos。
@@ -504,6 +506,38 @@ def _inject_gate_tests(tmp):
                 "import sys as _sys")
     else:
         out.append(("反向注入⑨：引入执行策略绕过 → M14 必须红", False, "注入点未命中"))
+
+    # ⑰⑱ 修订基线口径（v3.47.13）：第 11 题「修订基线」曾是运行时现场塞入的追问，
+    #     选项写成甲/乙/丙中文序号，与 1–10 题的 A/B/C 不同形。守卫须两头拦：
+    #     把字母选项改回中文天干必须报「中文序号」，删掉默认档必须报「默认档」。
+    #     注：放在 ⑩ 组之前——⑩ 会用一份假 SKILL.md 覆盖副本，届时 revision_base
+    #     读不到 1.0.3 段会报「缺落点」，与注入点无关（假红）。这里用真 SKILL.md。
+    #     rewrite() 拼的是 scripts/ 子目录，SKILL.md 在副本根，故这两条手动读写。
+    def _rw_skill(old, new):
+        _fp = os.path.join(base, "SKILL.md")
+        _t = open(_fp, encoding="utf-8").read()
+        if old not in _t:
+            return False
+        open(_fp, "w", encoding="utf-8").write(_t.replace(old, new, 1))
+        return True
+
+    if _rw_skill("A 全部接受后再审", "甲 全部接受后再审"):
+        bad, errs, _ = run_gate("revision_base")
+        hit = any("中文序号" in m for m in errs)
+        case("反向注入⑰：修订基线选项改回中文天干 → 序号守卫必须拦下",
+             hit, "已报中文序号选项", "未报；" + (bad or "errs=%s" % errs))
+        _rw_skill("甲 全部接受后再审", "A 全部接受后再审")
+    else:
+        out.append(("反向注入⑰：修订基线选项注入 → 序号守卫必须拦下", False, "注入点未命中"))
+
+    if _rw_skill("未指定按 C", "未指定按 D"):
+        bad, errs, _ = run_gate("revision_base")
+        hit = any("默认档" in m for m in errs)
+        case("反向注入⑱：修订基线默认档改错 → 守卫必须拦下",
+             hit, "已报默认档没了", "未报；" + (bad or "errs=%s" % errs))
+        _rw_skill("未指定按 D", "未指定按 C")
+    else:
+        out.append(("反向注入⑱：修订基线默认档注入 → 守卫必须拦下", False, "注入点未命中"))
 
     # ⑩–⑬ 格式缺省（v3.25.7）：代码默认只出 WORD 是有意的，但必须是**明示的缺省**，
     #    不能是静默的。守卫一旦失效，症状不是报错而是"用户拿到一份 WORD 还以为只有这一种"。
@@ -3367,6 +3401,19 @@ def main():
         check("门禁守卫 check_interaction_mode 已注册",
               "check_interaction_mode" in open(os.path.join(HERE, "check.py"), encoding="utf-8").read()
               and "check_interaction_mode()" in open(os.path.join(HERE, "check.py"), encoding="utf-8").read(),
+              "守卫缺或未注册")
+        # v3.47.13：修订基线口径固化（选项 A/B/C、默认 C、无修订不问），
+        # 治的是运行时现场把第 11 题写成「甲/乙/丙」中文序号的真缺陷。
+        _ck = open(os.path.join(HERE, "check.py"), encoding="utf-8").read()
+        check("修订基线口径固化在 1.0.3（ABC 三选项＋默认 C＋无修订不问）",
+              all(t in _seg for t in ("修订基线", "A 全部接受后再审", "B 全部拒绝后再审",
+                                      "C 按当前读法审", "未指定按 C", "无未接受修订则此项不出现")),
+              "第 11 题修订基线口径缺项")
+        check("选项号禁用中文序号的禁令写进 1.0.4",
+              "选项号禁用中文序号" in _sm and "不得用甲乙丙" in _sm,
+              "缺中文序号禁令，现场追问会重犯")
+        check("门禁守卫 check_revision_baseline 已注册",
+              "def check_revision_baseline" in _ck and "check_revision_baseline()" in _ck,
               "守卫缺或未注册")
     except Exception as e:
         check("交互双模式自检", False, repr(e))

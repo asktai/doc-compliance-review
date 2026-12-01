@@ -1601,6 +1601,56 @@ def check_interaction_mode():
             err("SKILL.md 全文残留旧流水号映射「%s」——清单题号已整体后移一位（题号 k ＝ Qn+k）" % stale)
 
 
+def check_revision_baseline():
+    """修订基线必问＋选项一律字母序号（步骤 1.0.3 第 11 题子项）。
+
+    为什么值得单独守：预读卡报「未接受修订」后，脚本读到的是「含插入、不含删除」
+    的文本，与任何一方的定稿都不同——审之前必须由使用者拍板按哪一版审，否则整轮
+    审查建立在一份谁都没见过的文本上。这是一条真口径，不是随口追问。
+
+    真出过的事（v3.47.13 收编）：运行时把这道追问现场塞进第 11 题，选项写成
+    「甲/乙/丙」中文天干，与 1–10 题的 A/B/C 不同形——使用者一眼分不清该回「甲」
+    还是回「C」。故把口径收编进 SKILL.md 并立两条禁令：
+      ① 第 11 题子项须写明触发条件、A/B/C 三选项、默认 C、显著标注、无修订不问；
+      ② 全文不得用中文天干/地支/一二三充当选项号（精确串，不误伤正文「甲方/乙方」）。
+    """
+    base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    sk = os.path.join(base, "SKILL.md")
+    if not os.path.exists(sk):
+        err("缺 SKILL.md——修订基线口径失去载体")
+        return
+    src = _read(sk)
+    i0 = src.find("**1.0.3 开场清单")
+    i1 = src.find("**1.0.4 提问总纲")
+    seg = src[i0:i1] if (i0 >= 0 and i1 > i0) else ""
+    if not seg:
+        err("SKILL.md 找不到「1.0.3 开场清单」一节——修订基线口径失去落点")
+        return
+    must = [
+        ("修订基线", "第 11 题缺「修订基线」子项——未接受修订时无法定审哪版"),
+        ("未接受修订 插入 N 处／删除 M 处", "触发条件没了——无修订也会问、有修订反而可能漏问"),
+        ("A 全部接受后再审", "选项 A 没了——三选基线缺一档"),
+        ("B 全部拒绝后再审", "选项 B 没了"),
+        ("C 按当前读法审", "选项 C 没了——「按当前读法」是脚本实际读到的版本"),
+        ("未指定按 C", "默认档没了——不指定时无兜底"),
+        ("在报告中显著标注", "标注义务没了——用户事后看不出审的是哪版"),
+        ("无未接受修订则此项不出现", "免问条件没了——无修订文档会被多问一题"),
+    ]
+    for token, why in must:
+        if token not in seg:
+            err("1.0.3 第 11 题修订基线缺「%s」（%s）" % (token, why))
+    if "选项号禁用中文序号" not in src or "不得用甲乙丙" not in src:
+        err("1.0.4 提问总纲缺「选项号禁用中文序号」禁令——现场追问又会把选项写成甲乙丙")
+    # 反例：中文天干/地支充当选项号。用「中文序号＋选项文案」的精确串，
+    # 不误伤正文里的「甲方/乙方/原告/被告」等称谓（那些不带选项文案）。
+    for bad in ("甲 全部接受后再审", "乙 全部拒绝后再审", "丙 按当前读法审",
+                "甲：全部接受", "乙：全部拒绝", "丙：按当前读法"):
+        if bad in src:
+            err("SKILL.md 出现中文序号选项「%s」——选项号一律 A/B/C，与 1–10 题同形；"
+                "甲方/乙方是正文称谓，不是选项号" % bad)
+    info("修订基线口径在（触发条件/ABC 三选项/默认 C/显著标注/免问条件）")
+
+
 def check_output_format_default():
     """默认交付格式：只出 WORD，不主动加 PDF。
 
@@ -5208,6 +5258,7 @@ def main():
         check_no_replacement_char()
         check_brief_card()
         check_interaction_mode()
+        check_revision_baseline()
         check_brief_summary_gate()
         check_output_format_default()
         check_reviewer_three_asks()

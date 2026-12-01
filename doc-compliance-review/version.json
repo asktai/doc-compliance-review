@@ -3,24 +3,38 @@
   "product": "文档合规审查助手AI合同",
   "skill_id": "doc-compliance-review",
   "latest": {
-    "version": "3.47.12",
+    "version": "3.47.13",
     "date": "2026-12-01",
-    "summary": "修 Windows 兼容与计数口径：令牌正则认盘符路径（8 项连锁假红）；私有库计数只认首列 ID；项数随环境守恒；补 3.15 解释器与手动升级备份提示",
+    "summary": "修订基线追问收编为固定口径（仅未接受修订时问、A/B/C 字母选项、默认 C），选项号禁用甲乙丙等中文序号；加 check_revision_baseline 守卫＋冒烟正向3项/反向注入2项",
     "changes": [
-      "smoke-test.py 两处 令牌：(/[^\\s]+) 改为任意非空白串 + commonpath 归属判定（大小写不敏感），修 Windows 盘符路径抓不到导致归纳闸门 8 项连锁假红的真缺陷（使用者 2026-12-01 体检报告 §4.1 实证，含沙盒手跑证明引擎本身没坏）",
-      "新增 3 项令牌路径冒烟：POSIX 绝对路径不回退／Windows 盘符路径可抓／commonpath 归属判定不误认 xxx-other 目录",
-      "check.py 私有库计数从「行内含 PR-\\d+」改为只认表格首列 ID（PR-\\d+ 或 <ID>@private）：原写法把变更记录、落点表里提及 PR-01 的行也算规则，1 条报成 4 条（体检报告 §4.4）；抽成 _private_rule_rows() 并加冒烟 1 项验首列口径",
-      "预处理段缺 Poppler/Tesseract/LibreOffice 时由 1 项 SKIP 改为逐项 3 项 SKIP，与快速档／样本缺失分支同形：同技能 Windows 跑 390、Linux 跑 396 的 6 项差额由此消失，项数随环境守恒（体检报告 §4.4 的 390 vs 396 已归因）",
-      "安装使用教程 §四 补解释器口径：已验证档 Python 3.12，3.15 上 lxml 无 cp315 轮子会导致 python-docx 装不上（体检报告 §2.2 实证），给出 uv 建 3.12 环境命令；§7.3 补手动整目录升级会带走 private/ 的警告与 guard.py backup/restore 步骤（体检报告 §2.1 数据丢失的防复发）",
-      "冒烟 396→400 项（新增 4 项）；文档项数同步"
+      "SKILL.md 1.0.3 第 11 题收编「修订基线」子项：仅当预读卡报「未接受修订 插入 N 处/删除 M 处」时必问，A 全部接受后再审/B 全部拒绝后再审/C 按当前读法审（含插入、不含删除，默认 C），未指定按 C、报告显著标注、无修订不问——此前这是运行时现场塞入的追问、选项自造甲乙丙中文序号（使用者截图实证），属真口径却没写下来",
+      "SKILL.md 1.0.4 提问总纲立禁令：任何提问（含现场追问）选项一律 A/B/C 大写字母，禁用甲乙丙/子丑寅卯/一二三充当选项号，与 1-10 题同形",
+      "check.py 新增 check_revision_baseline 守卫：正向查 8 个口径 token＋禁令，反向扫「中文序号+选项文案」精确串（不误伤正文甲方/乙方称谓）",
+      "smoke-test.py 3.71 组加 3 项正向；反向注入加 2 项（选项改回中文天干必报「中文序号」、默认档改错必报「默认档」），注入点置于假 SKILL.md 覆盖之前避免假红"
     ],
     "download_page": "https://github.com/asktai/doc-compliance-review/releases",
     "files": {
-      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.12/doc-compliance-review_v3.47.12_20261201.skill",
-      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.12/doc-compliance-review_v3.47.12_20261201.zip"
+      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.13/doc-compliance-review_v3.47.13_20261201.skill",
+      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.13/doc-compliance-review_v3.47.13_20261201.zip"
     }
   },
   "history": [
+    {
+      "version": "v3.47.13",
+      "date": "2026-12-01",
+      "summary": "修订基线追问收编为固定口径（仅未接受修订时问、A/B/C 字母选项、默认 C），选项号禁用甲乙丙等中文序号；加 check_revision_baseline 守卫＋冒烟正向3项/反向注入2项",
+      "changes": [
+        "SKILL.md 1.0.3 第 11 题收编「修订基线」子项：仅当预读卡报「未接受修订 插入 N 处/删除 M 处」时必问，A 全部接受后再审/B 全部拒绝后再审/C 按当前读法审（含插入、不含删除，默认 C），未指定按 C、报告显著标注、无修订不问——此前这是运行时现场塞入的追问、选项自造甲乙丙中文序号（使用者截图实证），属真口径却没写下来",
+        "SKILL.md 1.0.4 提问总纲立禁令：任何提问（含现场追问）选项一律 A/B/C 大写字母，禁用甲乙丙/子丑寅卯/一二三充当选项号，与 1-10 题同形",
+        "check.py 新增 check_revision_baseline 守卫：正向查 8 个口径 token＋禁令，反向扫「中文序号+选项文案」精确串（不误伤正文甲方/乙方称谓）",
+        "smoke-test.py 3.71 组加 3 项正向；反向注入加 2 项（选项改回中文天干必报「中文序号」、默认档改错必报「默认档」），注入点置于假 SKILL.md 覆盖之前避免假红"
+      ],
+      "download_page": "https://github.com/asktai/doc-compliance-review/releases",
+      "files": {
+        "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.13/doc-compliance-review_v3.47.13_20261201.skill",
+        "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.13/doc-compliance-review_v3.47.13_20261201.zip"
+      }
+    },
     {
       "version": "v3.47.12",
       "date": "2026-12-01",
@@ -1397,5 +1411,5 @@
   ],
   "_维护说明": "出包后请同步更新本文件（latest 段与 history）。真源是 SKILL.md 的 version 与 VERSION.md 的沿革；本文件是'对外公布的清单'，须与真源一致，否则使用者会被引向旧版。",
   "schema": 1,
-  "version": "3.47.12"
+  "version": "3.47.13"
 }
