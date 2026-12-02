@@ -3,22 +3,33 @@
   "product": "文档合规审查助手AI合同",
   "skill_id": "doc-compliance-review",
   "latest": {
-    "version": "3.47.24",
+    "version": "3.47.25",
     "date": "2026-12-02",
-    "summary": "预读摘要从逐章精读回退为整体概要：一段话/3–5 要点讲清是什么/谁与谁/核心约定，一眼看懂、不逐章；brief.py 按章分块保留为取材机制，守卫与提示词版/流程图同步；冒烟 437 项不变",
+    "summary": "两处口径收口：审查人三次不填的兜底署名改为 LAWYER（与快审固定署名统一）；免责声明改为同一对话内首次＋收尾结束各输出一次（首次先于一切，收尾作合规留痕），中间过程仍不重复",
     "changes": [
-      "SKILL.md 第八节摘要由「逐章精读（一章一段、每章 2–4 句）」改为「整体概要」：一段话或 3–5 条要点讲清是什么文件/谁与谁/核心约定（标的·金额·期限）/几章几条·附件·签署页，一眼看懂、宁短勿长（总长仍 ≤ 原文 1/10）",
-      "文件身份取卡面第二节、关键数据照抄原词、未读全的部分明说「未通读」且不据以编造、只复述零判断——这些红线保留；逐章精读改归精要总结（L），不属预读摘要",
-      "brief.py 按章分块保留为超长件取材机制（中段不漏），与摘要形态解耦、仅改注释措辞；check.py 摘要守卫改「整体概要/不逐章」并加反向断言（卡面第八节写回逐章即红）；提示词版/工作流程说明/流程图同步",
+      "兜底署名 LAWYER：审查人问满三次仍不填时，兜底署名由「文档合规审查助手AI」改为「LAWYER」，与快速审查合同的固定署名统一；真源 scripts/make-docx.py REVIEWER_FALLBACK，SKILL/README/教程同步，门禁加反面断言防旧名回潮",
+      "免责声明首次＋收尾各一次：步骤 0.0 由「同一对话内只输出一次」改为「同一对话内首次和收尾结束使用，先于一切」——首次先于一切输出；收尾结束（第十四节收尾流程走完或使用者示意结束）时原样再输出一次，合规留痕落在对话两端；中间过程（再发起任务/切换链路/被昵称唤醒）仍不重复",
+      "第十四节收尾流程补「收尾免责声明」执行入口：随访答 B 到此结束或使用者示意结束时输出，答 A 续做则待真正收尾再输出；SKILL/README/教程/提示词版/core-02 同步",
+      "门禁加正反断言：缺「首次和收尾」口径或缺「收尾免责声明」段即红；旧口径「同一对话内只输出一次」与旧兜底名回潮即红",
       "不改菜单/章节号/脚本数，冒烟 437 项不变"
     ],
     "download_page": "https://github.com/asktai/doc-compliance-review/releases",
     "files": {
-      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.24/doc-compliance-review_v3.47.24_20261202.skill",
-      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.24/doc-compliance-review_v3.47.24_20261202.zip"
+      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.25/doc-compliance-review_v3.47.25_20261202.skill",
+      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.25/doc-compliance-review_v3.47.25_20261202.zip"
     }
   },
   "history": [
+    {
+    "version": "v3.47.25",
+    "date": "2026-12-02",
+    "summary": "两处口径收口：兜底署名改 LAWYER（与快审统一）；免责声明改首次＋收尾各一次（首次先于一切、收尾作合规留痕）",
+    "changes": [
+      "审查人三次不填兜底署名由「文档合规审查助手AI」改为「LAWYER」，真源 make-docx.py REVIEWER_FALLBACK，门禁加反面断言",
+      "免责声明同一对话内首次＋收尾结束各输出一次，第十四节补收尾执行入口，SKILL/README/教程/提示词版/core-02 同步，门禁加正反断言",
+      "core/02 核验表补最近修订（V3.7.3）"
+    ]
+  },
     {
       "version": "v3.47.24",
       "date": "2026-12-02",
@@ -1559,5 +1570,5 @@
   ],
   "_维护说明": "出包后请同步更新本文件（latest 段与 history）。真源是 SKILL.md 的 version 与 VERSION.md 的沿革；本文件是'对外公布的清单'，须与真源一致，否则使用者会被引向旧版。",
   "schema": 1,
-  "version": "3.47.24"
+  "version": "3.47.25"
 }

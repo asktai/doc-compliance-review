@@ -1153,6 +1153,19 @@ def check_disclaimer():
                      ("改成小字、灰色、折叠", "缺「不得淡化」禁令——灰色小字同样看不见")):
         if tok not in sk:
             err("SKILL.md 免责声明缺「%s」（%s）" % (tok, why))
+    # v3.47.25：免责声明同一对话内输出两次——首次一次（先于一切）＋收尾结束一次。
+    # 正向：新口径必须在；反向：旧口径「同一对话内只输出一次」回潮即报（述史 VERSION.md 不在扫描名单）。
+    if "同一对话内首次和收尾结束" not in sk:
+        err("SKILL.md 步骤 0.0 缺「同一对话内首次和收尾结束使用」口径——"
+            "v3.47.25 起免责声明为首次＋收尾各一次，缺收尾输出等于合规留痕少一半。")
+    if "收尾免责声明" not in sk:
+        err("SKILL.md 缺第十四节「收尾免责声明」段——收尾那次输出没有落点，"
+            "口径写在步骤 0.0 却无执行入口。")
+    for fn in ("SKILL.md", "文档合规审查助手AI合同提示词版.md", "README.md",
+               "安装使用教程.md", "core/02-legal-verification-checklist.md"):
+        p = os.path.join(ROOT, fn)
+        if os.path.exists(p) and "同一对话内只输出一次" in _read(p):
+            err("%s 留着旧口径「同一对话内只输出一次」——v3.47.25 起为首次＋收尾各一次。" % fn)
 
 
 # ---------------------------------------------------------------- 意见四字段顺序口径
@@ -1347,6 +1360,20 @@ def check_reviewer_three_asks():
     if fb not in sk:
         err("SKILL.md 未写明兜底署名「%s」（脚本里的值）——两处名字不一致，"
             "使用者看到的署名会与文档承诺不同。" % fb)
+
+    # v3.47.25：兜底署名由「文档合规审查助手AI」改为 LAWYER（与快审固定署名统一）。
+    # 旧兜底名带书名号/反引号的写法是旧口径的指纹，回潮即报——
+    # 产品名「文档合规审查助手AI合同」不含这些定界符，不会误伤。
+    _old_fb_pats = ("按「文档合规审查助手AI」", "落兜底署名 **`文档合规审查助手AI`**",
+                    "署「文档合规审查助手AI」")
+    for fn in ("SKILL.md", "README.md", "安装使用教程.md"):
+        p = os.path.join(base, fn)
+        if not os.path.exists(p):
+            continue
+        t = _read(p)
+        for pat in _old_fb_pats:
+            if pat in t:
+                err("%s 留着旧兜底署名「文档合规审查助手AI」——v3.47.25 起兜底署名为 LAWYER（与快审固定署名统一）。" % fn)
 
     # 旧口径回潮：改了行为却留着旧话，模型会照着旧话办事
     for fn in ("SKILL.md", "README.md", "安装使用教程.md", "drafting-guide.md", "提示词版.md"):

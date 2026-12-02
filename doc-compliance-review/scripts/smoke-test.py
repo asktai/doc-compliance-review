@@ -3203,7 +3203,7 @@ def main():
     # --- 3.67 审查人署名（使用者自填 → 问满三次 → 兜底名，不阻断出件）---
     print("\n[3.67] 审查人署名")
     try:
-        FB = "文档合规审查助手AI"
+        FB = "LAWYER"
         sp = os.path.join(work, "rv.json")
         json.dump({"name": "署名测试", "source": "contract",
                    "clauses": [{"loc": "第 1 条 示例", "risk": "低", "desc": "示例条款。",
