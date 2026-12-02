@@ -929,6 +929,18 @@ def render(info):
     out.append("| 项 | 值 |")
     out.append("|---|---|")
     out.append("| 总字符 | %d |" % s["chars_nonblank"])
+    # v3.47.17：页数进「体量」节（使用者截图要求这一行带页数）。
+    # 口径：PDF 按实际页数、Word 按属性所记；属性没记就写「未标注」——
+    # 不许按字数/段数估算，那是把猜测当事实塞进会被转交的卡面。
+    _pg = info.get("pages")
+    if _pg:
+        if info.get("pages_from") == "docx":
+            _pg_txt = "%d 页（Word 属性所记，实际排版可能差 1–2 页）" % _pg
+        else:
+            _pg_txt = "%d 页" % _pg
+    else:
+        _pg_txt = "未标注（原文未记页数；不按字数估算）"
+    out.append("| 页数 | %s |" % _pg_txt)
     out.append("| 其中中文 | %d（%.0f%%） |" % (s["chars_cjk"],
                (s["chars_cjk"] * 100.0 / s["chars_nonblank"]) if s["chars_nonblank"] else 0))
     out.append("| 段落 | %d（平均 %.0f 字／段，最长 %d 字） |"

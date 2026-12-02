@@ -589,9 +589,23 @@ def _notice_is_title(p):
     return any(r.bold for r in p.runs)
 
 
-def _notice_redden(p):
+# 正文条款标题的形态（未加粗也要能认出来）：第X条/章/节、一、、1.1 等。
+# 作用只有一个——提示段的红字延伸到此为止，别把合同正文染红。
+_BODY_HEAD = re.compile(
+    r"^\s*(第\s*[〇零一二三四五六七八九十百千0-9]+\s*[条章节款项]"
+    r"|[一二三四五六七八九十]+\s*、"
+    r"|\d+(?:\.\d+)*\s*[、.．)）])")
+
+
+def _looks_like_body_heading(t):
+    return bool(_BODY_HEAD.match(t or ""))
+
+
+def _notice_redden(p, bold=False):
     for r in p.runs:
         r.font.color.rgb = NOTICE_RED
+        if bold:
+            r.bold = True      # v3.47.17：免责声明段红＋粗（其余提示段只红不粗）
 
 
 def paint_notice_red(doc):
@@ -600,6 +614,11 @@ def paint_notice_red(doc):
     在 docobj.save 之前对所有 docx 类型统一调用。识别靠文本特征（标题白名单＋
     引导词白名单＋提示语固定句），命中标题段时向后延伸一段或数段说明正文，直到
     遇到下一个标题段——这样 AI 现场塞进正文的「起草说明与免责」整段都能变红。
+
+    v3.47.17：**免责声明段整段红＋粗**（对话免责「免责声明：…」与报告免责
+    「本报告仅基于…」两条入口都算），其余提示段仍只红不粗。理由：使用者截图
+    要求免责声明"红色加黑加粗"，而免责是唯一需要第一眼压住风险边界的提示；
+    若全篇提示段都加粗，正文的重音体系会被压平，反而看不出哪里该停。
     """
     paras = list(doc.paragraphs)
     n, i = len(paras), 0
@@ -607,12 +626,20 @@ def paint_notice_red(doc):
         t = (paras[i].text or "").strip()
         title_hit = any(t.startswith(h) for h in NOTICE_TITLES)
         lead_hit = (NOTICE_HINT in t) or any(t.startswith(h) for h in NOTICE_LEADS)
+        # 免责段两条入口：标题「免责声明…」与固定引导句「本报告仅基于…」
+        _disclaim = t.startswith("免责声明") or t.startswith("本报告仅基于")
         if title_hit or lead_hit:
-            _notice_redden(paras[i])
+            _notice_redden(paras[i], bold=_disclaim)
             if title_hit:
                 j = i + 1
-                while j < n and (paras[j].text or "").strip() and not _notice_is_title(paras[j]):
-                    _notice_redden(paras[j])
+                # 延伸段遇到「下一个提示标题」即停：不能只看 _notice_is_title（粗体/标题样式），
+                # 因为 AI 现场写的「起草说明与免责」常是普通段落——v3.47.17 加粗时发现
+                # 免责段会一路吞到下一组提示段并把它们也加粗。
+                while (j < n and (paras[j].text or "").strip()
+                       and not _notice_is_title(paras[j])
+                       and not _looks_like_body_heading((paras[j].text or "").strip())
+                       and not any((paras[j].text or "").strip().startswith(h) for h in NOTICE_TITLES)):
+                    _notice_redden(paras[j], bold=_disclaim)
                     j += 1
                 i = j
                 continue

@@ -2892,18 +2892,20 @@ def main():
         _blk = _mm.group(1) if _mm else ""
         # 选项字母化后（v3.46.0）：菜单项编号是字母，数字只用于题号。
         # v3.47.3 加 W「口径归纳入库」→ 23 项；v3.47.16 加 X「快速审查合同」、
-        # Y「技能体检」→ 25 项。**加菜单项必须同步这一行**，否则这项就成了恒绿装饰。
+        # Y「技能体检」→ 25 项；v3.47.17 加 Z「快速阅读文档」→ 26 项。
+        # **加菜单项必须同步这一行**，否则这项就成了恒绿装饰。
         _lets = re.findall(r"(?m)^\s*([A-Z])\.\s", _blk)
         _idx = [ord(c) - 65 for c in _lets]
         # 编号连续是硬要求：跳号的话用户回「M」会打空，而菜单看上去毫无异样
-        check("功能菜单 25 项、编号 A–Y 连续",
-              len(_idx) == 25 and _idx == list(range(25)),
+        check("功能菜单 26 项、编号 A–Z 连续",
+              len(_idx) == 26 and _idx == list(range(26)),
               "实有 %d 项：%s" % (len(_idx), "".join(_lets)))
         # 七类曾漏掉（或从未有过入口）的能力必须在场——正面断言，缺一项即红
-        _need = ["格式转换", "OCR", "结构化", "法规检索", "法规汇编", "引用核验", "公文写作", "合规咨询"]
+        _need = ["格式转换", "OCR", "结构化", "法规检索", "法规汇编", "引用核验", "公文写作", "合规咨询",
+                 "快速阅读文档"]
         _lost = [k for k in _need if k not in _blk]
-        check("菜单含曾漏掉的七类能力入口（格式转换/OCR/结构化/法规检索/汇编/引用核验/公文写作）",
-              not _lost, "缺：%s" % "、".join(_lost) if _lost else "七类齐备")
+        check("菜单含曾漏掉的七类能力入口＋快速阅读（Z 项）",
+              not _lost, "缺：%s" % "、".join(_lost) if _lost else "八项齐备")
         # 区分度：把「法规检索」那一行删掉，门禁必须报错——否则上面两条只是恒绿的装饰
         _line = re.search(r"(?m)^\s*[A-Z]\.\s*法规检索.*\n", _blk)
         if _line:
@@ -2916,6 +2918,18 @@ def main():
                   tail_line(_r62.stdout))
         else:
             check("注入锚点：菜单里的「法规检索」行仍在", False, "锚点丢失，注入无效")
+        # 区分度：删掉 Z「快速阅读文档」——门禁必须报（新增能力不许只写在正文里）
+        _zline = re.search(r"(?m)^\s*Z\.\s*快速阅读文档.*\n", _blk)
+        if _zline:
+            open(_skp, "wb").write(
+                _skt.replace(_blk, _blk.replace(_zline.group(0), "", 1), 1).encode("utf-8"))
+            _r62z = run([PY, _GATE])
+            open(_skp, "wb").write(_skbak)
+            check("注入[菜单删「快速阅读文档」] 门禁须报错——证明 Z 项不是恒绿装饰",
+                  _r62z.returncode != 0 and "快速阅读" in (_r62z.stdout or ""),
+                  tail_line(_r62z.stdout))
+        else:
+            check("注入锚点：菜单里的「Z. 快速阅读文档」行仍在", False, "锚点丢失，注入无效")
     except Exception as e:
         check("功能菜单完整性", False, repr(e))
     finally:
@@ -3212,6 +3226,10 @@ def main():
                   "条款级" in o1 and "合同" in o1, head_lines(o1))
             check("预读卡：短文不误报「未通读全文」",
                   "未通读全文" not in o1, "短文样例 631 字")
+            # v3.47.17：页数进「体量」节（截图要求）——取属性所记，取不到就写未标注
+            check("预读卡：体量节带页数（Word 按属性所记，不按字数估算）",
+                  "| 页数 |" in o1 and "页（Word 属性所记" in o1 and "估算" not in o1,
+                  "；".join([l for l in o1.splitlines() if "页数" in l][:1]))
         else:
             check("预读卡：样例缺失", False, smp)
         # 超长 → 必降级，且降级必须写在卡上（不是只在心里降级）
@@ -4040,6 +4058,65 @@ def main():
         shutil.rmtree(_pdir, ignore_errors=True)
     except Exception as e:                                     # noqa: BLE001
         check("润色引擎两档自检", False, repr(e))
+
+    print("\n[3.77] 快速阅读文档（第二十八节 · 菜单 Z 项）＋ 免责段红加粗")
+    try:
+        _skr = open(os.path.join(os.path.dirname(HERE), "SKILL.md"), encoding="utf-8").read()
+        _qi = _skr.find("## 二十八、快速阅读文档")
+        _qseg = _skr[_qi:] if _qi >= 0 else ""
+        _qw = ["快速阅读文档", "快速阅读文件", "快速阅读合同", "快速阅读这份文件",
+               "快速阅读这个", "快速阅读我上传的", "快速阅读上传的"]
+        _qmiss = [w for w in _qw if w not in _qseg]
+        check("快速阅读：第二十八节在场、七个唤醒词一个不少",
+              bool(_qseg) and not _qmiss,
+              "缺：%s" % "、".join(_qmiss) if _qmiss else "七个唤醒词齐备")
+        _qsix = ["一、一句话", "二、身份", "三、篇幅与结构", "四、关键数字", "五、内容要点", "六、读前须知"]
+        _qsixmiss = [s for s in _qsix if s not in _qseg]
+        check("快速阅读：速读卡六节固定且按序",
+              not _qsixmiss, "缺：%s" % "、".join(_qsixmiss) if _qsixmiss else "六节齐备")
+        check("快速阅读：只读不审／不问清单／不出文件三条边界都在",
+              all(k in _qseg for k in ("只读不审", "不问清单", "不出文件"))
+              and "不构成审查意见" in _qseg,
+              "边界句缺失——会退化成半套审查")
+    except Exception as e:                                     # noqa: BLE001
+        check("快速阅读文档自检", False, repr(e))
+
+    # 免责段红＋粗（v3.47.17，截图要求）：免责整段红粗，其余提示段只红不粗，正文不染红
+    try:
+        import importlib.util as _ilu
+        from docx import Document as _QD
+        _mkp = os.path.join(HERE, "make-docx.py")
+        _sp = _ilu.spec_from_file_location("_mkdocx_notice_probe", _mkp)
+        _mk = _ilu.module_from_spec(_sp)
+        sys.modules["_mkdocx_notice_probe"] = _mk
+        _sp.loader.exec_module(_mk)
+        _qd = _QD()
+        _qd.add_paragraph("第一条 甲方应支付价款。")
+        _qd.add_paragraph("免责声明：AI不能替代人工，不构成最终法律意见。")
+        _qd.add_paragraph("起草说明与免责")
+        _qd.add_paragraph("本段为起草说明，正式稿请删除。")
+        _qd.add_paragraph("第二条 乙方应交付货物。")
+        _mk.paint_notice_red(_qd)
+        _qps = list(_qd.paragraphs)
+
+        def _is_red(p):
+            return bool(p.runs) and all(
+                r.font.color is not None and r.font.color.rgb is not None
+                and str(r.font.color.rgb) == "FF0000" for r in p.runs)
+
+        def _is_bold(p):
+            return bool(p.runs) and all(bool(r.bold) for r in p.runs)
+
+        check("免责声明红＋粗：免责段红且粗、起草说明只红不粗、合同正文不染红",
+              _is_red(_qps[1]) and _is_bold(_qps[1])
+              and _is_red(_qps[2]) and not _is_bold(_qps[2])
+              and _is_red(_qps[3]) and not _is_bold(_qps[3])
+              and not _is_red(_qps[4]) and not _is_bold(_qps[4]),
+              "免责 %s/%s｜起草 %s/%s｜正文 %s/%s"
+              % (_is_red(_qps[1]), _is_bold(_qps[1]), _is_red(_qps[2]), _is_bold(_qps[2]),
+                 _is_red(_qps[4]), _is_bold(_qps[4])))
+    except ImportError:
+        check("免责声明红＋粗（本机缺 python-docx，记跳过）", True, "SKIP")
 
     print("\n[3.5] 版本与依赖")
     try:
