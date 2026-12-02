@@ -3,22 +3,32 @@
   "product": "文档合规审查助手AI合同",
   "skill_id": "doc-compliance-review",
   "latest": {
-    "version": "3.47.23",
+    "version": "3.47.24",
     "date": "2026-12-02",
-    "summary": "新增「小查」人设（资深律师／企业法务）：正文开篇增人设节，明确身份／企业法务审查视角／两类职责（审与修、写）＋三条边界（不预设立场、不改做事规则、仅辅助须复核）；不改菜单/章节号/脚本，冒烟 437 项不变",
+    "summary": "预读摘要从逐章精读回退为整体概要：一段话/3–5 要点讲清是什么/谁与谁/核心约定，一眼看懂、不逐章；brief.py 按章分块保留为取材机制，守卫与提示词版/流程图同步；冒烟 437 项不变",
     "changes": [
-      "SKILL.md 正文开篇（免责声明后、第〇节前）新增「人设：小查（资深律师／企业法务）」一节：身份＝执业律师/企业法务（正式名立查得、口语名小查），视角＝企业法务审查视角（权利义务对等/我方风险可控/条款可执行/争议站得住），职责＝审与修（文件/合同合规审查＋分级＋依据＋修订建议）与写（据现有资料起草合同/模板/文件）",
-      "人设写死三条边界：企业法务视角是专业出发点、不预设立场（我方身份仍按开场清单第 4 项专问）；人设不改变做事规则（口径/两轴/交付物/脚本/免责照旧，昵称呼唤亦不减免步骤）；输出仅辅助、须执业律师复核（法律意见资格来自执业与人、不来自角色设定）",
-      "仅为角色人设，不改菜单（仍 25 项 A–Y）、不占章节编号、不新增脚本，冒烟 437 项不变",
-      "版本串 3.47.23 在 SKILL/VERSION/README/SECURITY/提示词版/教程/version.json 全面同步"
+      "SKILL.md 第八节摘要由「逐章精读（一章一段、每章 2–4 句）」改为「整体概要」：一段话或 3–5 条要点讲清是什么文件/谁与谁/核心约定（标的·金额·期限）/几章几条·附件·签署页，一眼看懂、宁短勿长（总长仍 ≤ 原文 1/10）",
+      "文件身份取卡面第二节、关键数据照抄原词、未读全的部分明说「未通读」且不据以编造、只复述零判断——这些红线保留；逐章精读改归精要总结（L），不属预读摘要",
+      "brief.py 按章分块保留为超长件取材机制（中段不漏），与摘要形态解耦、仅改注释措辞；check.py 摘要守卫改「整体概要/不逐章」并加反向断言（卡面第八节写回逐章即红）；提示词版/工作流程说明/流程图同步",
+      "不改菜单/章节号/脚本数，冒烟 437 项不变"
     ],
     "download_page": "https://github.com/asktai/doc-compliance-review/releases",
     "files": {
-      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.23/doc-compliance-review_v3.47.23_20261202.skill",
-      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.23/doc-compliance-review_v3.47.23_20261202.zip"
+      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.24/doc-compliance-review_v3.47.24_20261202.skill",
+      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.24/doc-compliance-review_v3.47.24_20261202.zip"
     }
   },
   "history": [
+    {
+      "version": "v3.47.24",
+      "date": "2026-12-02",
+      "summary": "预读摘要从逐章精读回退为整体概要：一段话/3–5 要点一眼看懂、不逐章；按章分块保留为取材机制，守卫与提示词版/流程图同步",
+      "changes": [
+        "第八节摘要改为整体概要，一眼看懂、宁短勿长；逐章精读归精要总结",
+        "按章分块保留为取材机制；守卫改整体概要/不逐章并加反向断言；提示词版/流程图同步",
+        "冒烟 437 项不变"
+      ]
+    },
     {
       "version": "v3.47.23",
       "date": "2026-12-02",
@@ -1549,5 +1559,5 @@
   ],
   "_维护说明": "出包后请同步更新本文件（latest 段与 history）。真源是 SKILL.md 的 version 与 VERSION.md 的沿革；本文件是'对外公布的清单'，须与真源一致，否则使用者会被引向旧版。",
   "schema": 1,
-  "version": "3.47.23"
+  "version": "3.47.24"
 }

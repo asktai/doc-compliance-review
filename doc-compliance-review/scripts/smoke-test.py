@@ -3390,7 +3390,7 @@ def main():
         check("摘要：措辞口径在（说「提交模型」，不说「联网」）",
               "一律说「提交模型」" in sk, "措辞写死")
 
-        # ② 逐章精读的前提：素材必须按章分块——否则模型要逐章写，只能编
+        # ② 整体概要的前提：素材按章分块、中段如实标注——否则模型要据没读到的内容编
         lp3 = os.path.join(work, "brief-chapters.txt")
         with open(lp3, "w", encoding="utf-8") as f:
             for ci in range(1, 5):
