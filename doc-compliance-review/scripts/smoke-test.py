@@ -257,6 +257,8 @@ try:
         m.check_upload_conflict_guide()
     elif which == "revision_base":
         m.check_revision_baseline()
+    elif which == "notice_red":
+        m.check_notice_red()
     elif which == "manifest":
         # v3.35.2：清单门禁的结论有一半落在 INFO 里（「已配置」还是「未配下载页」），
         # 只回传 errs/warns 就验不到「守卫有没有撒谎」，故下方一并回传 infos。
@@ -538,6 +540,31 @@ def _inject_gate_tests(tmp):
         _rw_skill("未指定按 D", "未指定按 C")
     else:
         out.append(("反向注入⑱：修订基线默认档注入 → 守卫必须拦下", False, "注入点未命中"))
+
+    # ⑲⑳ 非正文提示红字（v3.47.14）：守卫须两头拦——删掉 make-docx.py 的保存前调用
+    #     必须报「未在保存前调用」，提示语固定句改成自拟变体必须报「固定句…不一致」。
+    #     同样放在 ⑩ 组假 SKILL.md 覆盖之前，否则守卫读不到 SKILL.md 口径会假红。
+    if rewrite("make-docx.py", "paint_notice_red(docobj)", "_noop_notice(docobj)"):
+        bad, errs, _ = run_gate("notice_red")
+        hit = any("未在保存前调用" in m for m in errs)
+        case("反向注入㉚：删红字保存前调用 → 守卫必须拦下",
+             hit, "已报未调用", "未报；" + (bad or "errs=%s" % errs))
+        rewrite("make-docx.py", "_noop_notice(docobj)", "paint_notice_red(docobj)")
+    else:
+        out.append(("反向注入㉚：红字调用注入 → 守卫必须拦下", False, "注入点未命中"))
+
+    if rewrite("make-docx.py",
+               'NOTICE_HINT = "仅为提示语，正式版须删除本段提示语！"',
+               'NOTICE_HINT = "仅为提示，正式稿删除本段红色字体"'):
+        bad, errs, _ = run_gate("notice_red")
+        hit = any("固定句" in m and "不一致" in m for m in errs)
+        case("反向注入㉛：提示语固定句改自拟变体 → 守卫必须拦下",
+             hit, "已报固定句不一致", "未报；" + (bad or "errs=%s" % errs))
+        rewrite("make-docx.py",
+                'NOTICE_HINT = "仅为提示，正式稿删除本段红色字体"',
+                'NOTICE_HINT = "仅为提示语，正式版须删除本段提示语！"')
+    else:
+        out.append(("反向注入㉛：提示语变体注入 → 守卫必须拦下", False, "注入点未命中"))
 
     # ⑩–⑬ 格式缺省（v3.25.7）：代码默认只出 WORD 是有意的，但必须是**明示的缺省**，
     #    不能是静默的。守卫一旦失效，症状不是报错而是"用户拿到一份 WORD 还以为只有这一种"。
@@ -3415,6 +3442,20 @@ def main():
         check("门禁守卫 check_revision_baseline 已注册",
               "def check_revision_baseline" in _ck and "check_revision_baseline()" in _ck,
               "守卫缺或未注册")
+        # v3.47.14：非正文提示红字口径固化（截图那段落点＋正文不刷红边界＋提示语固定句）。
+        _mk = open(os.path.join(HERE, "make-docx.py"), encoding="utf-8").read()
+        check("非正文提示红字口径写进 SKILL.md",
+              "非正文提示性文字一律红字" in _sm
+              and "起草说明与免责" in _sm
+              and "仅为提示语，正式版须删除本段提示语！" in _sm
+              and "正文条款、合同原文、审查意见本身保持原色" in _sm,
+              "红字口径/提示语固定句/正文不刷红边界缺项")
+        check("paint_notice_red 实现在且挂到保存前",
+              "def paint_notice_red(" in _mk and "paint_notice_red(docobj)" in _mk,
+              "红字实现缺或未挂到保存前")
+        check("门禁守卫 check_notice_red 已注册",
+              "def check_notice_red" in _ck and "check_notice_red()" in _ck,
+              "红字守卫缺或未注册")
     except Exception as e:
         check("交互双模式自检", False, repr(e))
 

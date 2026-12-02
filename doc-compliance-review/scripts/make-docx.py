@@ -548,6 +548,65 @@ def _note_text(c):
 
 RATE_COLOR = RGBColor(0xFF, 0x00, 0x00)   # 星级红色（与报告标题星级同一套色值）
 
+# ---------- v3.47.14：非正文提示性文字统一红字 ----------
+# 口径：所有非正文提示性文字（免责声明、起草说明与免责、使用须知、编制说明、
+#       交付说明、保真/溯源说明、降级提示、以及可选的提示语固定句）在 docx 里
+#       一律红字；正文条款保持原色。提示语可缺省，一旦出现必须是 NOTICE_HINT 这句、
+#       且单独一行（文案约束写在 SKILL.md，脚本只管上色与兜底）。
+NOTICE_RED = RGBColor(0xFF, 0x00, 0x00)   # 提示性文字专用红（与星级同色值，语义不同）
+NOTICE_HINT = "仅为提示语，正式版须删除本段提示语！"
+
+# 提示段标题：命中后整段红，并向后延伸覆盖紧随的说明正文（遇到下一个标题段停）。
+# 这是给 AI 现场写进文书正文的「起草说明与免责」留的落点——脚本本不认识它是提示。
+NOTICE_TITLES = (
+    "起草说明与免责", "免责声明", "使用须知", "编制说明", "交付说明",
+    "保真说明", "溯源说明", "版本留痕", "要素确认与待定清单",
+)
+# 提示正文引导词：命中即整段红（不再延伸）。
+NOTICE_LEADS = (
+    "本报告仅基于", "本件不是原稿", "本附件为草稿", "说明：本表由",
+    "提示：", "源文件：", "来源：", "⚠",
+)
+
+
+def _notice_is_title(p):
+    """标题段判定：Heading/Title 样式，或 run 带粗体（条款标题走 add_clause_title）。"""
+    st = getattr(p.style, "name", "") or ""
+    if "Heading" in st or "Title" in st or "标题" in st:
+        return True
+    return any(r.bold for r in p.runs)
+
+
+def _notice_redden(p):
+    for r in p.runs:
+        r.font.color.rgb = NOTICE_RED
+
+
+def paint_notice_red(doc):
+    """v3.47.14：把非正文提示性文字统一刷成红字，正文条款不动。
+
+    在 docobj.save 之前对所有 docx 类型统一调用。识别靠文本特征（标题白名单＋
+    引导词白名单＋提示语固定句），命中标题段时向后延伸一段或数段说明正文，直到
+    遇到下一个标题段——这样 AI 现场塞进正文的「起草说明与免责」整段都能变红。
+    """
+    paras = list(doc.paragraphs)
+    n, i = len(paras), 0
+    while i < n:
+        t = (paras[i].text or "").strip()
+        title_hit = any(t.startswith(h) for h in NOTICE_TITLES)
+        lead_hit = (NOTICE_HINT in t) or any(t.startswith(h) for h in NOTICE_LEADS)
+        if title_hit or lead_hit:
+            _notice_redden(paras[i])
+            if title_hit:
+                j = i + 1
+                while j < n and (paras[j].text or "").strip() and not _notice_is_title(paras[j]):
+                    _notice_redden(paras[j])
+                    j += 1
+                i = j
+                continue
+        i += 1
+    return doc
+
 
 def _attach_note_comment(doc, runs, c):
     """挂审查意见批注（富文本形态）：一行一字段，评级 ★★ 红色显示。
@@ -1856,6 +1915,7 @@ def main():
             name = outname(t, "docx", tier=_tier); p = os.path.join(a.out, name)
             if BRAND_ON:
                 apply_brand_header(docobj)
+            paint_notice_red(docobj)   # v3.47.14：非正文提示文字统一红字（正文条款不动）
             docobj.save(p); made.append(name); docx_paths.append(p)
             if t in ("tracked", "reportc"):
                 humanize_docx(p)          # 就地重排痕迹时间轴（默认开，--no-humanize 关）

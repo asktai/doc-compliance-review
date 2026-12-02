@@ -1651,6 +1651,52 @@ def check_revision_baseline():
     info("修订基线口径在（触发条件/ABC 三选项/默认 C/显著标注/免问条件）")
 
 
+def check_notice_red():
+    """非正文提示性文字一律红字（v3.47.14）。
+
+    真出过的事：撰写文书时 AI 把「起草说明与免责」现场塞进正文，脚本按 body 黑色
+    渲染——使用者看不出哪段是"正式稿须删"的提示。故立口径：所有非正文提示段
+    （免责声明/起草说明与免责/使用须知/编制说明/交付说明/保真溯源/降级提示）在
+    docx/HTML 一律红字，正文条款不动；提示语可缺省，一旦出现必须写固定句
+    「仅为提示语，正式版须删除本段提示语！」、红字、单独一行。
+
+    本项查三件事：① SKILL.md 口径 token 齐；② make-docx.py 有 paint_notice_red
+    且挂到保存前；③ 提示语固定句两处一致、无自拟变体。
+    """
+    base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    sk = os.path.join(base, "SKILL.md")
+    mk = os.path.join(base, "scripts", "make-docx.py")
+    if not os.path.exists(sk):
+        err("缺 SKILL.md——红字口径失去载体")
+        return
+    src = _read(sk)
+    for token, why in [
+        ("非正文提示性文字一律红字", "红字口径标题没了——提示段会退回黑色正文"),
+        ("起草说明与免责", "截图那段落点没了——AI 现场写的提示段不会被识别"),
+        ("正文条款、合同原文、审查意见本身保持原色", "缺正文不刷红的边界——会把合同原文也染红"),
+        ("提示语可缺省", "提示语可缺省口径没了"),
+        ("仅为提示语，正式版须删除本段提示语！", "提示语固定句没了——会自拟变体"),
+        ("单独另起一行", "提示语单独一行要求没了"),
+    ]:
+        if token not in src:
+            err("SKILL.md 红字口径缺「%s」（%s）" % (token, why))
+    if not os.path.exists(mk):
+        err("缺 make-docx.py——红字无落地脚本")
+        return
+    m = _read(mk)
+    if "def paint_notice_red(" not in m:
+        err("make-docx.py 缺 paint_notice_red 函数——红字无实现")
+    if "paint_notice_red(docobj)" not in m:
+        err("make-docx.py 未在保存前调用 paint_notice_red——红字不会写进 docx")
+    if "NOTICE_HINT = \"仅为提示语，正式版须删除本段提示语！\"" not in m:
+        err("make-docx.py 提示语固定句与 SKILL.md 不一致——两处必须同句")
+    # 反向：不得出现自拟的"请删除本段"变体充当提示语固定句
+    for bad in ("仅为提示，正式稿删除本段红色字体", "提示语：请删除本段"):
+        if bad in src or bad in m:
+            err("出现自拟提示语变体「%s」——必须用固定句「仅为提示语，正式版须删除本段提示语！」" % bad)
+    info("红字口径在（提示段白名单/正文不刷红/提示语固定句/脚本落地）")
+
+
 def check_output_format_default():
     """默认交付格式：只出 WORD，不主动加 PDF。
 
@@ -5259,6 +5305,7 @@ def main():
         check_brief_card()
         check_interaction_mode()
         check_revision_baseline()
+        check_notice_red()
         check_brief_summary_gate()
         check_output_format_default()
         check_reviewer_three_asks()

@@ -3,22 +3,38 @@
   "product": "文档合规审查助手AI合同",
   "skill_id": "doc-compliance-review",
   "latest": {
-    "version": "3.47.13",
-    "date": "2026-12-01",
-    "summary": "修订基线追问收编为固定口径（仅未接受修订时问、A/B/C 字母选项、默认 C），选项号禁用甲乙丙等中文序号；加 check_revision_baseline 守卫＋冒烟正向3项/反向注入2项",
+    "version": "3.47.14",
+    "date": "2026-12-02",
+    "summary": "非正文提示性文字（免责声明/起草说明与免责/使用须知/编制说明/保真溯源/降级提示）在 docx 一律红字（HTML/md 本就不含这些说明段），正文条款不动；提示语可缺省，一旦出现必须写固定句「仅为提示语，正式版须删除本段提示语！」红字单独一行；加 paint_notice_red＋check_notice_red 守卫",
     "changes": [
-      "SKILL.md 1.0.3 第 11 题收编「修订基线」子项：仅当预读卡报「未接受修订 插入 N 处/删除 M 处」时必问，A 全部接受后再审/B 全部拒绝后再审/C 按当前读法审（含插入、不含删除，默认 C），未指定按 C、报告显著标注、无修订不问——此前这是运行时现场塞入的追问、选项自造甲乙丙中文序号（使用者截图实证），属真口径却没写下来",
-      "SKILL.md 1.0.4 提问总纲立禁令：任何提问（含现场追问）选项一律 A/B/C 大写字母，禁用甲乙丙/子丑寅卯/一二三充当选项号，与 1-10 题同形",
-      "check.py 新增 check_revision_baseline 守卫：正向查 8 个口径 token＋禁令，反向扫「中文序号+选项文案」精确串（不误伤正文甲方/乙方称谓）",
-      "smoke-test.py 3.71 组加 3 项正向；反向注入加 2 项（选项改回中文天干必报「中文序号」、默认档改错必报「默认档」），注入点置于假 SKILL.md 覆盖之前避免假红"
+      "SKILL.md 3.4 写死「非正文提示性文字一律红字」：列全提示段落落点（起草说明与免责/免责声明/使用须知/编制说明/交付说明/保真溯源/降级提示），明确正文条款/合同原文/审查意见不刷红；撰写时「起草说明与免责」须独立成段加粗小标题否则脚本识别不到",
+      "SKILL.md 提示语口径：可缺省，一旦写任何提示语必须原样用固定句「仅为提示语，正式版须删除本段提示语！」红字单独一行，不得自拟「请删除本段」变体",
+      "make-docx.py 新增 paint_notice_red：保存前统一扫描，提示标题白名单命中整段红并向后延伸到下一标题段（AI 现场塞进正文的提示段也能整段变红），引导词/提示语固定句命中整段红；标题段用 Heading/Title 样式或 run.bold 判定以准确截断延伸范围",
+      "check.py 新增 check_notice_red 守卫：正向查 SKILL.md 6 token＋脚本 3 处实现，反向查自拟提示语变体"
     ],
     "download_page": "https://github.com/asktai/doc-compliance-review/releases",
     "files": {
-      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.13/doc-compliance-review_v3.47.13_20261201.skill",
-      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.13/doc-compliance-review_v3.47.13_20261201.zip"
+      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.14/doc-compliance-review_v3.47.14_20261202.skill",
+      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.14/doc-compliance-review_v3.47.14_20261202.zip"
     }
   },
   "history": [
+    {
+      "version": "v3.47.14",
+      "date": "2026-12-02",
+      "summary": "非正文提示性文字（免责声明/起草说明与免责/使用须知/编制说明/保真溯源/降级提示）在 docx 一律红字（HTML/md 本就不含这些说明段），正文条款不动；提示语可缺省，一旦出现必须写固定句「仅为提示语，正式版须删除本段提示语！」红字单独一行；加 paint_notice_red＋check_notice_red 守卫",
+      "changes": [
+        "SKILL.md 3.4 写死「非正文提示性文字一律红字」：列全提示段落落点（起草说明与免责/免责声明/使用须知/编制说明/交付说明/保真溯源/降级提示），明确正文条款/合同原文/审查意见不刷红；撰写时「起草说明与免责」须独立成段加粗小标题否则脚本识别不到",
+        "SKILL.md 提示语口径：可缺省，一旦写任何提示语必须原样用固定句「仅为提示语，正式版须删除本段提示语！」红字单独一行，不得自拟「请删除本段」变体",
+        "make-docx.py 新增 paint_notice_red：保存前统一扫描，提示标题白名单命中整段红并向后延伸到下一标题段（AI 现场塞进正文的提示段也能整段变红），引导词/提示语固定句命中整段红；标题段用 Heading/Title 样式或 run.bold 判定以准确截断延伸范围",
+        "check.py 新增 check_notice_red 守卫：正向查 SKILL.md 6 token＋脚本 3 处实现，反向查自拟提示语变体"
+      ],
+      "download_page": "https://github.com/asktai/doc-compliance-review/releases",
+      "files": {
+        "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.14/doc-compliance-review_v3.47.14_20261202.skill",
+        "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.14/doc-compliance-review_v3.47.14_20261202.zip"
+      }
+    },
     {
       "version": "v3.47.13",
       "date": "2026-12-01",
@@ -1411,5 +1427,5 @@
   ],
   "_维护说明": "出包后请同步更新本文件（latest 段与 history）。真源是 SKILL.md 的 version 与 VERSION.md 的沿革；本文件是'对外公布的清单'，须与真源一致，否则使用者会被引向旧版。",
   "schema": 1,
-  "version": "3.47.13"
+  "version": "3.47.14"
 }
