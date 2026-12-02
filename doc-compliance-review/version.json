@@ -3,25 +3,35 @@
   "product": "文档合规审查助手AI合同",
   "skill_id": "doc-compliance-review",
   "latest": {
-    "version": "3.47.18",
+    "version": "3.47.19",
     "date": "2026-12-02",
-    "summary": "交付位收敛（方案 A）：取包只看 dist/_最新版/，本版四件＋RELEASE.md 清单，旧版移入 dist/archive；两条出包链自动收敛，体检只认交付位并核清单（缺件即红）；台账改递归扫 dist；冒烟 432 项",
+    "summary": "菜单实测纠偏：题头「回数字即可」改「回字母即可」、默认去向「按 5 文档审查」改「按 F 文档审查」、1.6 节同步；门禁补三条作答口径断言，冒烟 432→434 项",
     "changes": [
-      "取包固定到 dist/_最新版/：本版四件（主包 .zip/.skill ＋ 千问 .zip/.skill）与一份 RELEASE.md 清单，历史版本移入 dist/archive（只挪不删）",
-      "新增 maint/tools/collect-release.py：核源（主包缺即退码 2）→ 复制副本 → 写清单（文件名/字节/sha256/用途/安装与校验）→ 归档旧版，幂等可重跑",
-      "两条出包链挂上收敛：publish.py --pack 出包后自动收敛，make-qwen-pack.py 出完千问包立即补齐交付位（避免停在只有主包 2 件）",
-      "体检「产物一致性」只认交付位并核清单：缺件/多件/sha 不符/缺清单即红；「千问包未跟出」须写进清单才算交代过",
-      "gen-ledger.py 与铁律第 18 维改为递归扫 dist（含 archive、排除 _最新版 副本），台账包数 118→146 是补登千问包与归档，非新增包",
-      "SKILL.md 第二十七节补「交付位」定义与 27.4 禁令一条；check.py 的 check_selfcheck 加交付位四条断言",
-      "冒烟 430→432 项：新增交付位正／反向各 1 项（清单一致判绿、缺一件必红并点名）"
+      "0.5 菜单题头由「回数字即可」改为「回字母即可」——菜单项是 A–Z，回数字会全部打空（全篇其余题头早已是回字母）",
+      "0.5 菜单末行「按 5 文档审查继续」改为「按 F 文档审查继续」——项号早已字母化，旧数字等于指一条不存在的路",
+      "1.6 节「文字版各回一个数字即可」改为「各回一个字母即可」，与 1.0.4 呈现口径一致",
+      "check.py::_check_menu_entries 补三条断言：题头含「回数字」即红／默认行必须写「按 F 文档审查」／块内出现「按 N 文档审查」类旧数字项号即红",
+      "smoke-test.py 3.62 组加一正一反各 1 项（题头口径断言＋改回「回数字」必报），项数 432→434"
     ],
     "download_page": "https://github.com/asktai/doc-compliance-review/releases",
     "files": {
-      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.18/doc-compliance-review_v3.47.18_20261202.skill",
-      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.18/doc-compliance-review_v3.47.18_20261202.zip"
+      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.19/doc-compliance-review_v3.47.19_20261202.skill",
+      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.19/doc-compliance-review_v3.47.19_20261202.zip"
     }
   },
   "history": [
+    {
+      "version": "v3.47.19",
+      "date": "2026-12-02",
+      "summary": "菜单实测纠偏：题头「回数字即可」改「回字母即可」、默认去向「按 5 文档审查」改「按 F 文档审查」、1.6 节同步；门禁补三条作答口径断言，冒烟 432→434 项",
+      "changes": [
+        "0.5 菜单题头由「回数字即可」改为「回字母即可」——菜单项是 A–Z，回数字会全部打空（全篇其余题头早已是回字母）",
+        "0.5 菜单末行「按 5 文档审查继续」改为「按 F 文档审查继续」——项号早已字母化，旧数字等于指一条不存在的路",
+        "1.6 节「文字版各回一个数字即可」改为「各回一个字母即可」，与 1.0.4 呈现口径一致",
+        "check.py::_check_menu_entries 补三条断言：题头含「回数字」即红／默认行必须写「按 F 文档审查」／块内出现「按 N 文档审查」类旧数字项号即红",
+        "smoke-test.py 3.62 组加一正一反各 1 项（题头口径断言＋改回「回数字」必报），项数 432→434"
+      ]
+    },
     {
       "version": "v3.47.18",
       "date": "2026-12-02",
@@ -1494,5 +1504,5 @@
   ],
   "_维护说明": "出包后请同步更新本文件（latest 段与 history）。真源是 SKILL.md 的 version 与 VERSION.md 的沿革；本文件是'对外公布的清单'，须与真源一致，否则使用者会被引向旧版。",
   "schema": 1,
-  "version": "3.47.18"
+  "version": "3.47.19"
 }

@@ -2930,6 +2930,26 @@ def main():
                   tail_line(_r62z.stdout))
         else:
             check("注入锚点：菜单里的「Z. 快速阅读文档」行仍在", False, "锚点丢失，注入无效")
+        # 题头作答口径（v3.47.19 实测发现）：菜单块是使用者看到的**第一个作答提示**。
+        # 这里若写「回数字」，后面一整串字母题（涉密门 A/B、性质 A–D、库 A–L…）全被教错；
+        # 旧项号「按 5 文档审查」同理——项号字母化后该写 F，写数字等于指一条不存在的路。
+        _head = re.search(r"【Q1 · 本技能功能[^\n]*】", _skt)
+        _h = _head.group(0) if _head else ""
+        check("菜单题头写「回字母即可」、默认去向写「按 F 文档审查」",
+              ("回字母即可" in _h) and ("回数字" not in _h) and ("按 F 文档审查" in _blk),
+              "题头〔%s〕／默认行%s" % (_h or "未找到",
+                                       "在" if "按 F 文档审查" in _blk else "缺"))
+        _hbad = _skt.replace("【Q1 · 本技能功能 · 请单选（回字母即可）】",
+                             "【Q1 · 本技能功能 · 请单选（回数字即可）】", 1)
+        if _hbad != _skt:
+            open(_skp, "wb").write(_hbad.encode("utf-8"))
+            _r19 = run([PY, _GATE])
+            open(_skp, "wb").write(_skbak)
+            check("注入[菜单题头改回「回数字」] 门禁须报错——证明作答口径有守卫",
+                  _r19.returncode != 0 and "回数字" in (_r19.stdout or ""),
+                  tail_line(_r19.stdout))
+        else:
+            check("注入锚点：菜单题头的「回字母即可」写法仍在", False, "锚点丢失，注入无效")
     except Exception as e:
         check("功能菜单完整性", False, repr(e))
     finally:
