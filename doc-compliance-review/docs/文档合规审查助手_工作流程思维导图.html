@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>文档合规审查助手AI合同 · 工作流程思维导图</title>
+<style>
+  :root{
+    --ink:#1a1a1a; --sub:#5c5c5c; --line:#c8ccd4; --bg:#f6f7f9;
+    --blue:#2b6cb0; --blue-bg:#e8f1fb;
+    --red:#c53030; --red-bg:#fdecec;
+    --amber:#b7791f; --amber-bg:#fdf6e3;
+    --green:#2f855a; --green-bg:#e8f6ee;
+    --purple:#6b46c1; --purple-bg:#f0ebfa;
+    --gray-bg:#eef0f3;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; padding:28px 18px 48px;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    background:var(--bg); color:var(--ink); line-height:1.55;
+  }
+  .wrap{max-width:1280px; margin:0 auto;}
+  h1{font-size:22px; margin:0 0 4px; letter-spacing:.3px;}
+  .sub{color:var(--sub); font-size:13px; margin-bottom:18px;}
+  .sub code{background:#fff; padding:1px 5px; border-radius:3px; border:1px solid var(--line); font-size:12px;}
+  .card{background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px;}
+  svg{display:block; width:100%; height:auto;}
+  .foot{color:var(--sub); font-size:12px; margin-top:12px; line-height:1.7;}
+  @media print{
+    body{background:#fff; padding:0;}
+    .card{border:none; padding:0;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>文档合规审查助手AI合同 · 工作流程思维导图</h1>
+  <div class="sub">依据 <code>SKILL.md</code> v3.47.26 实读整理 ｜ 完整版（含脚本与文件产出）｜ 断网可开、可打印</div>
+
+  <div class="card">
+  <svg viewBox="0 0 2000 1300" xmlns="http://www.w3.org/2000/svg" role="img"
+       aria-label="文档合规审查助手工作流程思维导图：三条入口、启动四关、六项设定、审查十步、交付物矩阵、收尾与闸门">
+    <defs>
+      <style>
+        .m-branch{font-size:16px; font-weight:700; fill:#fff;}
+        .m-leaf{font-size:12.5px; fill:var(--ink);}
+        .m-leaf-sub{font-size:11.5px; fill:var(--sub);}
+        .m-core{font-size:21px; font-weight:700; fill:#fff;}
+        .m-core-sub{font-size:12.5px; fill:#dfe6ef;}
+        .m-tag{font-size:11px; fill:#fff; font-weight:700;}
+      </style>
+    </defs>
+
+    <!-- ================= 连线：中心 → 六大分支 ================= -->
+    <g fill="none" stroke-width="2.6" stroke-linecap="round">
+      <!-- 右三支 -->
+      <path d="M1160 600 C1260 600 1290 200 1370 200" stroke="var(--blue)" opacity=".55"/>
+      <path d="M1170 600 C1270 600 1290 600 1370 600" stroke="var(--purple)" opacity=".55"/>
+      <path d="M1160 600 C1260 600 1290 1015 1370 1015" stroke="var(--amber)" opacity=".55"/>
+      <!-- 左三支 -->
+      <path d="M840 600 C740 600 710 250 630 250" stroke="var(--red)" opacity=".55"/>
+      <path d="M830 600 C730 600 710 790 630 790" stroke="var(--green)" opacity=".55"/>
+      <path d="M840 600 C740 600 710 1090 630 1090" stroke="var(--ink)" opacity=".35"/>
+    </g>
+
+    <!-- ================= 中心 ================= -->
+    <ellipse cx="1000" cy="600" rx="180" ry="72" fill="var(--ink)"/>
+    <ellipse cx="1000" cy="600" rx="180" ry="72" fill="none" stroke="#fff" stroke-opacity=".18" stroke-width="6"/>
+    <text class="m-core" x="1000" y="592" text-anchor="middle">文档合规审查助手</text>
+    <text class="m-core-sub" x="1000" y="620" text-anchor="middle">AI合同 · 小查（律师／法务）· 主干流程</text>
+
+    <!-- ================= 右 1：三条入口 ================= -->
+    <rect x="1370" y="177" width="230" height="46" rx="23" fill="var(--blue)"/>
+    <text class="m-branch" x="1485" y="206" text-anchor="middle">三条入口路径</text>
+    <g stroke="var(--blue)" stroke-width="1.7" opacity=".6" fill="none">
+      <path d="M1600 200 H1630 V148 H1660"/>
+      <path d="M1600 200 H1630 V200 H1660"/>
+      <path d="M1600 200 H1630 V252 H1660"/>
+    </g>
+    <g>
+      <rect x="1660" y="131" width="330" height="34" rx="8" fill="var(--blue-bg)" stroke="var(--blue)" stroke-width="1.2"/>
+      <text class="m-leaf" x="1672" y="153">A 有文件 → 审查主路径</text>
+      <rect x="1660" y="183" width="330" height="34" rx="8" fill="var(--blue-bg)" stroke="var(--blue)" stroke-width="1.2"/>
+      <text class="m-leaf" x="1672" y="205">B 无文件 → 功能直取</text>
+      <rect x="1660" y="235" width="330" height="34" rx="8" fill="var(--blue-bg)" stroke="var(--blue)" stroke-width="1.2"/>
+      <text class="m-leaf" x="1672" y="257">C 只要脱敏 → 文档不进模型</text>
+    </g>
+
+    <!-- ================= 右 2：启动四关 ================= -->
+    <rect x="1370" y="577" width="230" height="46" rx="23" fill="var(--purple)"/>
+    <text class="m-branch" x="1485" y="606" text-anchor="middle">启动四关</text>
+    <g stroke="var(--purple)" stroke-width="1.7" opacity=".6" fill="none">
+      <path d="M1600 600 H1630 V500 H1660"/>
+      <path d="M1600 600 H1630 V550 H1660"/>
+      <path d="M1600 600 H1630 V600 H1660"/>
+      <path d="M1600 600 H1630 V650 H1660"/>
+      <path d="M1600 600 H1630 V700 H1660"/>
+    </g>
+    <g>
+      <rect x="1660" y="483" width="330" height="34" rx="8" fill="var(--purple-bg)" stroke="var(--purple)" stroke-width="1.2"/>
+      <text class="m-leaf" x="1672" y="505">0.0 免责声明（首次＋收尾各一次）</text>
+      <rect x="1660" y="533" width="330" height="34" rx="8" fill="var(--red-bg)" stroke="var(--red)" stroke-width="1.2"/>
+      <text class="m-leaf" x="1672" y="555">1.0.1 涉密门（全文进模型？）</text>
+      <rect x="1660" y="583" width="330" height="34" rx="8" fill="var(--red-bg)" stroke="var(--red)" stroke-width="1.2"/>
+      <text class="m-leaf" x="1672" y="605">1.0.2 预读卡八节 ＋ 摘要门</text>
+      <rect x="1660" y="633" width="330" height="34" rx="8" fill="var(--purple-bg)" stroke="var(--purple)" stroke-width="1.2"/>
+      <text class="m-leaf" x="1672" y="655">0.5 功能菜单 25 项（A–Y）</text>
+      <rect x="1660" y="683" width="330" height="34" rx="8" fill="var(--purple-bg)" stroke="var(--purple)" stroke-width="1.2"/>
+      <text class="m-leaf" x="1672" y="705">1.0.3 开场清单 11 项（审查人→LAWYER）</text>
+    </g>
+
+    <!-- ================= 右 3：六项设定 ================= -->
+    <rect x="1370" y="992" width="230" height="46" rx="23" fill="var(--amber)"/>
+    <text class="m-branch" x="1485" y="1021" text-anchor="middle">六项设定</text>
+    <g stroke="var(--amber)" stroke-width="1.7" opacity=".6" fill="none">
+      <path d="M1600 1015 H1630 V900 H1660"/>
+      <path d="M1600 1015 H1630 V946 H1660"/>
+      <path d="M1600 1015 H1630 V992 H1660"/>
+      <path d="M1600 1015 H1630 V1038 H1660"/>
+      <path d="M1600 1015 H1630 V1084 H1660"/>
+      <path d="M1600 1015 H1630 V1130 H1660"/>
+    </g>
+    <g>
+      <rect x="1660" y="883" width="330" height="34" rx="8" fill="var(--amber-bg)" stroke="var(--amber)" stroke-width="1.2"/>
+      <text class="m-leaf" x="1672" y="905">1.3 文件性质（识别→确认）</text>
+      <rect x="1660" y="929" width="330" height="34" rx="8" fill="var(--amber-bg)" stroke="var(--amber)" stroke-width="1.2"/>
+      <text class="m-leaf" x="1672" y="951">1.4 加载库（通用＋行业＋私有）</text>
+      <rect x="1660" y="975" width="330" height="34" rx="8" fill="var(--amber-bg)" stroke="var(--amber)" stroke-width="1.2"/>
+      <text class="m-leaf" x="1672" y="997">1.5 我方角色与立场</text>
+      <rect x="1660" y="1021" width="330" height="34" rx="8" fill="var(--amber-bg)" stroke="var(--amber)" stroke-width="1.2"/>
+      <text class="m-leaf" x="1672" y="1043">1.6 审查尺度 × 谈判地位</text>
+      <rect x="1660" y="1067" width="330" height="34" rx="8" fill="var(--amber-bg)" stroke="var(--amber)" stroke-width="1.2"/>
+      <text class="m-leaf" x="1672" y="1089">1.7 三层规则装配（私有优先）</text>
+      <rect x="1660" y="1113" width="330" height="34" rx="8" fill="var(--amber-bg)" stroke="var(--amber)" stroke-width="1.2"/>
+      <text class="m-leaf" x="1672" y="1135">1.8 缺项按默认并显式标注</text>
+    </g>
+
+    <!-- ================= 左 1：审查十步 ================= -->
+    <rect x="400" y="227" width="230" height="46" rx="23" fill="var(--red)"/>
+    <text class="m-branch" x="515" y="256" text-anchor="middle">审查十步</text>
+    <g stroke="var(--red)" stroke-width="1.7" opacity=".55" fill="none">
+      <path d="M400 250 H310 V34 H340"/>
+      <path d="M400 250 H310 V82 H340"/>
+      <path d="M400 250 H310 V130 H340"/>
+      <path d="M400 250 H310 V178 H340"/>
+      <path d="M400 250 H310 V226 H340"/>
+      <path d="M400 250 H310 V274 H340"/>
+      <path d="M400 250 H310 V322 H340"/>
+      <path d="M400 250 H310 V370 H340"/>
+      <path d="M400 250 H310 V418 H340"/>
+      <path d="M400 250 H310 V466 H340"/>
+    </g>
+    <g>
+      <rect x="10" y="17" width="330" height="34" rx="8" fill="var(--red-bg)" stroke="var(--red)" stroke-width="1.2"/>
+      <text class="m-leaf" x="22" y="39">① 预处理：六步，清洗不动意</text>
+      <rect x="10" y="65" width="330" height="34" rx="8" fill="var(--gray-bg)" stroke="var(--line)" stroke-width="1.2"/>
+      <text class="m-leaf" x="22" y="87">② 脱敏（可选，映射表隔离存放）</text>
+      <rect x="10" y="113" width="330" height="34" rx="8" fill="var(--red-bg)" stroke="var(--red)" stroke-width="1.2"/>
+      <text class="m-leaf" x="22" y="135">③ 规则装配（性质不符当场更正）</text>
+      <rect x="10" y="161" width="330" height="34" rx="8" fill="var(--gray-bg)" stroke="var(--line)" stroke-width="1.2"/>
+      <text class="m-leaf" x="22" y="183">④ 背景确认（冲突以文本为准）</text>
+      <rect x="10" y="209" width="330" height="34" rx="8" fill="var(--gray-bg)" stroke="var(--line)" stroke-width="1.2"/>
+      <text class="m-leaf" x="22" y="231">⑤ 主体与资质尽调（错位即 ★★★）</text>
+      <rect x="10" y="257" width="330" height="34" rx="8" fill="var(--red-bg)" stroke="var(--red)" stroke-width="1.2"/>
+      <text class="m-leaf" x="22" y="279">⑥ 逐条审查（W/X 两组不得跳过）</text>
+      <rect x="10" y="305" width="330" height="34" rx="8" fill="var(--red-bg)" stroke="var(--red)" stroke-width="1.2"/>
+      <text class="m-leaf" x="22" y="327">⑦ 三色分级 ★★★／★★／★</text>
+      <rect x="10" y="353" width="330" height="34" rx="8" fill="var(--red-bg)" stroke="var(--red)" stroke-width="1.2"/>
+      <text class="m-leaf" x="22" y="375">⑧ 意见七要素（可直接替换的条款）</text>
+      <rect x="10" y="401" width="330" height="34" rx="8" fill="var(--gray-bg)" stroke="var(--line)" stroke-width="1.2"/>
+      <text class="m-leaf" x="22" y="423">⑨ 输出交付物（十类 × 八格式）</text>
+      <rect x="10" y="449" width="330" height="34" rx="8" fill="var(--gray-bg)" stroke="var(--line)" stroke-width="1.2"/>
+      <text class="m-leaf" x="22" y="471">⑩ 多文档各自独立，禁跨文档串扰</text>
+    </g>
+
+    <!-- ================= 左 2：交付物矩阵 ================= -->
+    <rect x="400" y="767" width="230" height="46" rx="23" fill="var(--green)"/>
+    <text class="m-branch" x="515" y="796" text-anchor="middle">交付物矩阵</text>
+    <g stroke="var(--green)" stroke-width="1.7" opacity=".55" fill="none">
+      <path d="M400 790 H310 V742 H340"/>
+      <path d="M400 790 H310 V790 H340"/>
+      <path d="M400 790 H310 V838 H340"/>
+      <path d="M400 790 H310 V886 H340"/>
+    </g>
+    <g>
+      <rect x="10" y="725" width="330" height="34" rx="8" fill="var(--green-bg)" stroke="var(--green)" stroke-width="1.2"/>
+      <text class="m-leaf" x="22" y="747">十类：A 修订版 … J 模板版</text>
+      <rect x="10" y="773" width="330" height="34" rx="8" fill="var(--green-bg)" stroke="var(--green)" stroke-width="1.2"/>
+      <text class="m-leaf" x="22" y="795">八格式：Word／MD／Excel／HTML…</text>
+      <rect x="10" y="821" width="330" height="34" rx="8" fill="var(--green-bg)" stroke="var(--green)" stroke-width="1.2"/>
+      <text class="m-leaf" x="22" y="843">默认不改原文档，产物一律新建</text>
+      <rect x="10" y="869" width="330" height="34" rx="8" fill="var(--green-bg)" stroke="var(--green)" stroke-width="1.2"/>
+      <text class="m-leaf" x="22" y="891">类型与格式在清单第 8/9 项一次收完</text>
+    </g>
+
+    <!-- ================= 左 3：收尾与闸门 ================= -->
+    <rect x="400" y="1067" width="230" height="46" rx="23" fill="var(--ink)"/>
+    <text class="m-branch" x="515" y="1096" text-anchor="middle">收尾与闸门</text>
+    <g stroke="var(--ink)" stroke-width="1.7" opacity=".4" fill="none">
+      <path d="M400 1090 H310 V1015 H340"/>
+      <path d="M400 1090 H310 V1061 H340"/>
+      <path d="M400 1090 H310 V1107 H340"/>
+      <path d="M400 1090 H310 V1153 H340"/>
+      <path d="M400 1090 H310 V1199 H340"/>
+    </g>
+    <g>
+      <rect x="10" y="998" width="330" height="34" rx="8" fill="var(--gray-bg)" stroke="var(--line)" stroke-width="1.2"/>
+      <text class="m-leaf" x="22" y="1020">任务总结（字数/模型/耗时，禁编造）</text>
+      <rect x="10" y="1044" width="330" height="34" rx="8" fill="var(--gray-bg)" stroke="var(--line)" stroke-width="1.2"/>
+      <text class="m-leaf" x="22" y="1066">感谢语（总结后接一句，仅此一句）</text>
+      <rect x="10" y="1090" width="330" height="34" rx="8" fill="var(--gray-bg)" stroke="var(--line)" stroke-width="1.2"/>
+      <text class="m-leaf" x="22" y="1112">口径归纳建议（未确认不写库）</text>
+      <rect x="10" y="1136" width="330" height="34" rx="8" fill="var(--red-bg)" stroke="var(--red)" stroke-width="1.2"/>
+      <text class="m-leaf" x="22" y="1158">收尾免责声明（原样再输出一次）</text>
+      <rect x="10" y="1182" width="330" height="34" rx="8" fill="var(--red-bg)" stroke="var(--red)" stroke-width="1.2"/>
+      <text class="m-leaf" x="22" y="1204">四道闸门：免责／涉密／摘要／写库</text>
+    </g>
+
+    <!-- 图注 -->
+    <text class="m-leaf-sub" x="1000" y="1272" text-anchor="middle">
+      红线节点＝流程硬卡点；灰底＝顺序或可选步骤。顺序铁律：涉密门 → 预读卡 → 菜单，不可倒。
+    </text>
+  </svg>
+  </div>
+
+  <div class="foot">
+    <b>怎么读这张图</b>：中心是技能本体（下方小字是技能身份：<b>小查</b>——资深律师／企业法务，企业法务审查视角是专业出发点、<b>不等于预设委托方立场</b>），
+    右三支是「进来之后先办什么」（入口 → 启动四关 → 六项设定），
+    左三支是「办到什么程度」（审查十步 → 交付物 → 收尾与闸门）。
+    红底节点是不可跳过的卡点（含 0.0 免责首次＋收尾各一次、收尾免责再输出），灰底节点是顺序步骤或可选项。<br>
+    纯提示词版能力边界不同（不执行脚本、不产出文件），流程以该文件自身为准。
+  </div>
+</div>
+</body>
+</html>

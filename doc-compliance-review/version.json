@@ -3,23 +3,34 @@
   "product": "文档合规审查助手AI合同",
   "skill_id": "doc-compliance-review",
   "latest": {
-    "version": "3.47.25",
+    "version": "3.47.26",
     "date": "2026-12-02",
-    "summary": "两处口径收口：审查人三次不填的兜底署名改为 LAWYER（与快审固定署名统一）；免责声明改为同一对话内首次＋收尾结束各输出一次（首次先于一切，收尾作合规留痕），中间过程仍不重复",
+    "summary": "流程三件纳入随包：工作流程说明（.md）、工作流程图（.html）、工作流程思维导图（.html＋.png）移入包内 docs/，主包与千问包自带流程可视化；门禁新增 docs 版本守卫（缺当前版本串或缺件即红），对外「可查看五项」承诺不变",
     "changes": [
-      "兜底署名 LAWYER：审查人问满三次仍不填时，兜底署名由「文档合规审查助手AI」改为「LAWYER」，与快速审查合同的固定署名统一；真源 scripts/make-docx.py REVIEWER_FALLBACK，SKILL/README/教程同步，门禁加反面断言防旧名回潮",
-      "免责声明首次＋收尾各一次：步骤 0.0 由「同一对话内只输出一次」改为「同一对话内首次和收尾结束使用，先于一切」——首次先于一切输出；收尾结束（第十四节收尾流程走完或使用者示意结束）时原样再输出一次，合规留痕落在对话两端；中间过程（再发起任务/切换链路/被昵称唤醒）仍不重复",
-      "第十四节收尾流程补「收尾免责声明」执行入口：随访答 B 到此结束或使用者示意结束时输出，答 A 续做则待真正收尾再输出；SKILL/README/教程/提示词版/core-02 同步",
-      "门禁加正反断言：缺「首次和收尾」口径或缺「收尾免责声明」段即红；旧口径「同一对话内只输出一次」与旧兜底名回潮即红",
+      "包内新增 docs/：工作流程说明 .md、工作流程图 .html、工作流程思维导图 .html ＋同名 .png 四件随主包与千问包分发（此前在包外，使用者要看得另外索要文件）",
+      "这四件只是流程图解、不含审查规则判据，故不占 guard.py view 的五项可查看清单，对外承诺与权限矩阵不变；README 第 13 条与安装使用教程第十四节补 docs/ 说明",
+      "门禁 check_version_consistency 新增 docs 守卫：docs/ 下 .md／.html 缺当前版本串即红、三件缺一即红——这三份长期包外维护，上一轮修它们时还停在十余版之前（菜单仍写 23 项 A–W、免责仍写只输出一次），入包后不守就会让图与正文对不上",
+      "docs/ 真源移入技能目录，顶层同名文件改为软链指向真源，避免两份副本各自漂移",
       "不改菜单/章节号/脚本数，冒烟 437 项不变"
     ],
     "download_page": "https://github.com/asktai/doc-compliance-review/releases",
     "files": {
-      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.25/doc-compliance-review_v3.47.25_20261202.skill",
-      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.25/doc-compliance-review_v3.47.25_20261202.zip"
+      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.26/doc-compliance-review_v3.47.26_20261202.skill",
+      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.26/doc-compliance-review_v3.47.26_20261202.zip"
     }
   },
   "history": [
+    {
+    "version": "v3.47.26",
+    "date": "2026-12-02",
+    "summary": "流程三件纳入随包（docs/），门禁加 docs 版本守卫与三件齐全断言；不占可查看五项、冒烟 437 不变",
+    "changes": [
+      "docs/ 新增工作流程说明 .md、工作流程图 .html、工作流程思维导图 .html ＋同名 .png，随主包与千问包分发",
+      "docs 不含规则判据，不占 guard.py view 五项；README 第 13 条与教程第十四节补说明",
+      "check_version_consistency 增 docs 守卫：版本串缺失或三件缺一即红",
+      "顶层同名文件改软链指向 docs/ 真源，单源防漂移"
+    ]
+    },
     {
     "version": "v3.47.25",
     "date": "2026-12-02",
@@ -1570,5 +1581,5 @@
   ],
   "_维护说明": "出包后请同步更新本文件（latest 段与 history）。真源是 SKILL.md 的 version 与 VERSION.md 的沿革；本文件是'对外公布的清单'，须与真源一致，否则使用者会被引向旧版。",
   "schema": 1,
-  "version": "3.47.25"
+  "version": "3.47.26"
 }

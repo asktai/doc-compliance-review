@@ -117,7 +117,17 @@ SELFTEST_DIR = "samples"
 # templates/ 内置模板库（v3.34.0）：只读示范件＋清单＋指纹基线，随包分发。
 # 与 samples/ 一样只放顶层文件（平台两级目录约束），不放子目录。
 TPL_DIR = "templates"
-FULL_DIRS = ["assets", "core", "industries", "scripts", SELFTEST_DIR, TPL_DIR]
+# docs/ 随包说明书（v3.47.26）：流程说明 .md、流程图 .html、思维导图 .html ＋同名 .png。
+# 讲「进来之后怎么走」，不含任何审查规则判据（规则在 core/／industries/／private/），
+# 故不进 guard.py view 的五项可查看清单。与 samples/ 同理只放顶层文件（平台两级目录约束）。
+# ⚠ 在它进 FULL_DIRS 之前，publish 的整树同步是成功的、包却少这四件——白名单只认这里，
+#   别以为「放进技能目录就会自己进包」（v3.47.26 实测踩到：同步 104 个文件，包仍 101 条目）。
+DOC_DIR = "docs"
+# 三件必须齐（png 是导图的渲染产物，可有可无，不作硬断言——换了 HTML 没重生成图片不该拦出包）。
+DOC_FILES = ("文档合规审查助手_工作流程说明.md",
+             "文档合规审查助手_工作流程图.html",
+             "文档合规审查助手_工作流程思维导图.html")
+FULL_DIRS = ["assets", "core", "industries", "scripts", SELFTEST_DIR, TPL_DIR, DOC_DIR]
 NONREC_DIRS = {"samples"}   # 只带该目录下的文件，不递归其子目录（子目录为开发侧素材）
 PRIVATE_DIR = "private"
 # private/ 下唯一随包的文件前缀：`_template-*.md` 样板（格式示范，不含企业口径）。
@@ -388,6 +398,14 @@ def verify_zip(zp):
         if (SKILL_DIR + "/" + PRIVATE_DIR + "/" + _tpl) not in names:
             bad.append("包内缺私有库样板 private/%s——SKILL 与 README 都指向它，"
                        "缺了使用者无从照着建库（样板不含任何企业口径，应当随包）" % _tpl)
+    # docs/ 流程说明三件必须齐（v3.47.26 纳入随包）：
+    # README 第 13 条与教程第十四节都写明了「包内 docs/ 附三件」，包里没有就是空承诺；
+    # 缺件比漏字更糟——使用者会以为是下载不全，反复重下。缺一即出包失败。
+    for _doc in DOC_FILES:
+        if (SKILL_DIR + "/" + DOC_DIR + "/" + _doc) not in names:
+            bad.append("包内缺流程说明 docs/%s——README 与教程都写着「包内 docs/ 附三件」，"
+                       "缺了就是空承诺（检查 FULL_DIRS 是否漏了 %s，或源目录被删）"
+                       % (_doc, DOC_DIR))
     # VERSION.md（版本沿革，130 行历史版本表）**不得随包**（v3.26.2 定）：
     # 对外只给「当前是哪版、这版改了什么」，不给历史版本清单。与 history 剥离同一条口径，
     # 一个管 JSON、一个管文档——两处都得拦，否则「沿革不给看」只做到一半。

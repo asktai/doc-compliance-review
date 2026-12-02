@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>文档合规审查助手AI合同 · 工作流程图</title>
+<style>
+  :root{
+    --ink:#1a1a1a; --sub:#5c5c5c; --line:#c8ccd4; --bg:#f6f7f9;
+    --blue:#2b6cb0; --blue-bg:#e8f1fb;
+    --red:#c53030; --red-bg:#fdecec;
+    --amber:#b7791f; --amber-bg:#fdf6e3;
+    --green:#2f855a; --green-bg:#e8f6ee;
+    --purple:#6b46c1; --purple-bg:#f0ebfa;
+    --gray-bg:#eef0f3;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; padding:32px 20px 64px;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    background:var(--bg); color:var(--ink); line-height:1.55;
+  }
+  .wrap{max-width:1180px; margin:0 auto;}
+  h1{font-size:23px; margin:0 0 6px; letter-spacing:.3px;}
+  .sub{color:var(--sub); font-size:13.5px; margin-bottom:28px;}
+  .sub code{background:#fff; padding:1px 5px; border-radius:3px; border:1px solid var(--line); font-size:12.5px;}
+
+  /* 泳道 */
+  .lane{
+    background:#fff; border:1px solid var(--line); border-radius:10px;
+    padding:18px 20px 20px; margin-bottom:18px; position:relative;
+  }
+  .lane-title{
+    font-size:13px; font-weight:700; color:#fff; background:var(--ink);
+    display:inline-block; padding:3px 12px; border-radius:20px;
+    margin:-30px 0 14px -4px; letter-spacing:.5px;
+  }
+  .lane.a .lane-title{background:var(--blue);}
+  .lane.b .lane-title{background:var(--purple);}
+  .lane.c .lane-title{background:var(--amber);}
+  .lane.d .lane-title{background:var(--green);}
+
+  /* 节点 */
+  .node{
+    border:1.5px solid var(--line); border-radius:8px; padding:10px 14px;
+    background:#fff; font-size:13.5px; margin:8px 0; position:relative;
+  }
+  .node .tag{
+    display:inline-block; font-size:11px; font-weight:700; padding:1px 7px;
+    border-radius:4px; margin-right:8px; vertical-align:1px;
+  }
+  .node b{font-weight:700;}
+  .node .note{display:block; color:var(--sub); font-size:12px; margin-top:3px;}
+  .n-step{background:var(--gray-bg);}
+  .n-step .tag{background:var(--ink); color:#fff;}
+  .n-gate{border-color:var(--red); background:var(--red-bg);}
+  .n-gate .tag{background:var(--red); color:#fff;}
+  .n-menu{border-color:var(--purple); background:var(--purple-bg);}
+  .n-menu .tag{background:var(--purple); color:#fff;}
+  .n-out{border-color:var(--green); background:var(--green-bg);}
+  .n-out .tag{background:var(--green); color:#fff;}
+
+  /* 箭头 */
+  .arrow{text-align:center; color:var(--line); font-size:18px; line-height:1; margin:2px 0;}
+
+  /* 分支网格 */
+  .branch{display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:10px 0;}
+  .branch.three{grid-template-columns:1fr 1fr 1fr;}
+  @media(max-width:760px){.branch,.branch.three{grid-template-columns:1fr;}}
+  .card{
+    border:1.5px solid var(--line); border-radius:8px; padding:11px 13px;
+    background:#fcfcfd; font-size:13px;
+  }
+  .card h4{margin:0 0 5px; font-size:13px; color:var(--ink);}
+  .card p{margin:0; color:var(--sub); font-size:12.3px;}
+  .card .pill{
+    display:inline-block; font-size:11px; padding:1px 8px; border-radius:20px;
+    background:var(--gray-bg); color:var(--sub); margin-bottom:6px;
+  }
+
+  /* 十步表 */
+  .steps{display:grid; grid-template-columns:repeat(5,1fr); gap:8px; margin:10px 0;}
+  @media(max-width:900px){.steps{grid-template-columns:repeat(2,1fr);}}
+  .step{
+    border:1.5px solid var(--blue); border-radius:7px; background:var(--blue-bg);
+    padding:8px 9px; font-size:12.4px; text-align:center;
+  }
+  .step .num{
+    display:block; font-weight:800; font-size:15px; color:var(--blue); margin-bottom:2px;
+  }
+  .step small{color:var(--sub); display:block; font-size:11px; margin-top:2px;}
+
+  /* 收尾 */
+  .tail{display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-top:8px;}
+  @media(max-width:900px){.tail{grid-template-columns:1fr 1fr;}}
+  @media(max-width:560px){.tail{grid-template-columns:1fr;}}
+
+  .legend{
+    display:flex; flex-wrap:wrap; gap:16px; font-size:12.5px; color:var(--sub);
+    margin:6px 0 26px;
+  }
+  .legend span{display:flex; align-items:center; gap:6px;}
+  .dot{width:11px; height:11px; border-radius:3px; display:inline-block;}
+  .d-gate{background:var(--red);} .d-menu{background:var(--purple);}
+  .d-step{background:var(--ink);} .d-out{background:var(--green);}
+  .d-amber{background:var(--amber);}
+
+  .foot{color:var(--sub); font-size:12px; margin-top:26px; border-top:1px solid var(--line); padding-top:12px;}
+  @media print{
+    body{background:#fff; padding:0;}
+    .lane{break-inside:avoid; box-shadow:none;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>文档合规审查助手AI合同 · 工作流程图</h1>
+  <div class="sub">依据 <code>SKILL.md</code> v3.47.26 实读整理 · 完整版（含脚本与文件产出）· 断网可开 / 可打印</div>
+
+  <div class="legend">
+    <span><i class="dot d-gate"></i>数据闸门（读正文前必过）</span>
+    <span><i class="dot d-menu"></i>菜单 / 清单</span>
+    <span><i class="dot d-step"></i>流程步骤</span>
+    <span><i class="dot d-out"></i>交付 / 收尾</span>
+    <span><i class="dot d-amber"></i>旁路（不进审查）</span>
+  </div>
+
+  <!-- ===== 阶段 0：入口分流 ===== -->
+  <div class="lane">
+    <div class="lane-title">第 0 关 · 入口分流（先看有没有文件）</div>
+
+    <div class="node" style="border-style:dashed; background:#fff;">
+      <span class="tag" style="background:var(--purple);color:#fff;">人设</span><b>小查 · 资深律师／企业法务</b> —— 企业法务审查视角：<b>审与修</b>（合规审查＋分级＋依据＋修订建议）、<b>写</b>（据现有资料起草合同／模板／文书）
+      <span class="note">视角 ≠ 立场：我方身份仍按清单第 4 项专问、未答不预设；人设不改变做事规则、不减免任何步骤，输出仅辅助须执业律师复核。</span>
+    </div>
+
+    <div class="node n-gate">
+      <span class="tag">强制</span><b>0.0 免责声明</b> —— 第一轮回复先原样输出全文，先于一切（识别 / 涉密 / 读文档 / 工具调用）
+      <span class="note">同一对话内<b>首次和收尾结束各一次</b>：首次先于一切，收尾（全部任务完成、收尾流程走完或使用者示意结束）原样再输出一遍；中间过程不重复。上下文压缩或另开对话会再出，属正常。</span>
+    </div>
+
+    <div class="arrow">▼</div>
+    <div class="branch three">
+      <div class="card">
+        <span class="pill">路径 A · 主路径</span>
+        <h4>有文件（要审查）</h4>
+        <p>上传/提及合同、授权书、承诺函、制度等 → 走「涉密门 → 预读卡 → 菜单 → 清单 → 十步」</p>
+      </div>
+      <div class="card">
+        <span class="pill">路径 B · 功能直取</span>
+        <h4>无文件</h4>
+        <p>查法条 / 套模板 / 算出题 / 维护库 / 起草 → <b>0.5 功能菜单即为第一步</b>，选哪项走哪项</p>
+      </div>
+      <div class="card">
+        <span class="pill">路径 C · 旁路</span>
+        <h4>只脱敏、不审查</h4>
+        <p>只说「脱敏/去敏/打码/匿名化」→ 跳过审查，<code>preprocess</code>→<code>desensitize mask</code>，<b>文档不进模型</b></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 路径 A 主路径 ===== -->
+  <div class="lane a">
+    <div class="lane-title">路径 A · 有文件的主路径</div>
+
+    <div class="node n-gate">
+      <span class="tag">1.0.1</span><b>涉密门 —— 这份文件能不能给 AI 看</b>
+      <span class="note">审查＝全文读入模型上下文＝数据出域。读全文前先问一句。</span>
+    </div>
+    <div class="branch">
+      <div class="card">
+        <span class="pill">答「否」</span>
+        <h4>→ 正常审查</h4>
+        <p>进入预读卡 → 后续全流程</p>
+      </div>
+      <div class="card" style="border-color:var(--red);">
+        <span class="pill" style="background:var(--red-bg);color:var(--red);">答「是」</span>
+        <h4>不读全文 → 纯本地链路</h4>
+        <p><code>local-only.py</code> 10 类全脱、不进模型、无摘要；审查能力降级但不外流</p>
+      </div>
+    </div>
+
+    <div class="arrow">▼</div>
+    <div class="node n-gate">
+      <span class="tag">1.0.2</span><b>预读卡 —— 先看清给的是什么（固定八节）</b>
+      <span class="note">跑 <code>brief.py</code>，字数由脚本算、不许模型估。八节：①文件与痕迹（含未接受修订/批注/密级）②主题与主体 ③关键要素（金额/空白待填/条款缺号）④体量 ⑤结构骨架 ⑥疑似类型 ⑦预读范围 ⑧整体概要摘要（一眼看懂、不逐章）</span>
+    </div>
+    <div class="node n-gate" style="background:#fff;border-style:dashed;">
+      <span class="tag">闸</span><b>摘要门 —— 能不能把正文提交模型</b>
+      <span class="note">A 出摘要（默认）｜ B 不出摘要（只出前七节，审查照做）｜ C 连正文也不提交（等同涉密答「是」，走纯本地）</span>
+    </div>
+
+    <div class="arrow">▼</div>
+    <div class="node n-menu">
+      <span class="tag">0.5</span><b>功能菜单 —— 出卡之后再问"下一步做什么"（25 项 A–Y）</b>
+      <span class="note">八组：一 读进来（B–D）｜二 审与处置（E–H）｜三 写出来（I–L）｜四 查法条（M–O）｜五 沉淀维护（P–U）｜六 问答（V）｜七 口径沉淀（W）｜八 快读与快审（X 快速审查合同：只问立场·中性尺度·署名 LAWYER；Y 快速阅读文档：只读不审）｜A 背景录入。选哪项只走哪项，不叠加。</span>
+    </div>
+
+    <div class="arrow">▼</div>
+    <div class="node n-menu">
+      <span class="tag">1.0.3</span><b>开场清单 —— 先问交互模式，再收 11 项</b>
+      <span class="note">模式 1 逐条问（默认）／ 模式 2 一次答完（冒号速记）。11 项：①涉密 ②只脱敏 ③性质 ④加载库 ⑤我方身份 ⑥尺度 ⑦谈判地位 ⑧交付物 ⑨格式 ⑩审查人（须打字；同会话可回「同上」；连问三次不填→署名 <b>LAWYER</b>，落兜底须明说）⑪补充。题号＝数字、选项＝字母；<code>4CE</code>／<code>6D-H</code>／<code>全-C</code>／<code>3B 6AFH 10张三</code>；没写的按默认。</span>
+    </div>
+
+    <div class="arrow">▼</div>
+    <div class="node n-step">
+      <span class="tag">设定</span><b>1.3–1.8 六项设定落地</b>
+      <span class="note">性质确认（不静默定性）→ 选库（会话记忆）→ 我方角色立场 → 尺度与谈判地位（两轴）→ 加载三层规则库（通用 core＋行业库＋私有库）→ 默认兜底</span>
+    </div>
+  </div>
+
+  <!-- ===== 阶段：审查十步 ===== -->
+  <div class="lane a">
+    <div class="lane-title">第 2 关 · 审查工作流（十步，主路径核心）</div>
+
+    <div class="steps">
+      <div class="step"><span class="num">1</span>预处理<small>登记·提取·清洗·校验·结构化·归档</small></div>
+      <div class="step"><span class="num">2</span>脱敏<small>可选，对外才做</small></div>
+      <div class="step"><span class="num">3</span>规则装配<small>按性质选清单·路径确认</small></div>
+      <div class="step"><span class="num">4</span>背景确认<small>取背景清单·冲突以文本为准</small></div>
+      <div class="step"><span class="num">5</span>主体尽调<small>主体/账户/授权/资质·错位即★★★</small></div>
+      <div class="step"><span class="num">6</span>逐条审查<small>清单＋规则基线＋语言W＋逻辑X</small></div>
+      <div class="step"><span class="num">7</span>三色分级<small>★★★高/★★中/★低</small></div>
+      <div class="step"><span class="num">8</span>意见与红线<small>七要素·修改建议须可直接替换</small></div>
+      <div class="step"><span class="num">9</span>输出交付物<small>10 类 × 8 格式</small></div>
+      <div class="step"><span class="num">10</span>多文档<small>逐份独立、禁串扰、汇总总览清单</small></div>
+    </div>
+
+    <div class="node" style="background:#fbfbfc;">
+      <span class="tag" style="background:var(--ink);color:#fff;">关键</span><b>第 6 步谈判地位生效</b>：强势档追加「可加入条款」、只报法定无效风险；弱势档只报法定红线、其余降级为"可保留（提示）"。<b>第 7 步只按法律与可执行性分级</b>，不因条款苛刻/我方吃亏升降档。
+    </div>
+  </div>
+
+  <!-- ===== 交付 ===== -->
+  <div class="lane d">
+    <div class="lane-title">第 3 关 · 交付物矩阵</div>
+    <div class="branch">
+      <div class="card">
+        <span class="pill">10 类（多选）</span>
+        <h4>A 修订版 · B 意见报告 · C 清洁版 · D 红线标记版 · E 批注版</h4>
+        <p>F 原文脱敏版 · G 原文照录版 · H 文件比对报告 · I 新旧比对 · J 模板版</p>
+      </div>
+      <div class="card">
+        <span class="pill">8 格式家族</span>
+        <h4>WORD · MD · Excel · HTML · PDF · PPT · 思维导图 · 图片</h4>
+        <p>图片含 png/jpg/webp/gif/svg/ico。类型与格式在开场清单第 8、9 项一次收完，此后不再追问。</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 收尾 ===== -->
+  <div class="lane d">
+    <div class="lane-title">第 4 关 · 收尾（每份交付后三件 ＋ 对话收尾免责再输出）</div>
+    <div class="tail">
+      <div class="card">
+        <span class="pill">必须</span>
+        <h4>① 任务总结</h4>
+        <p>文件名 / 字数（原文与交付物）/ AI 与模型 / 耗时 / Token / 积分。平台不提供的标「平台不提供」，禁止编造。</p>
+      </div>
+      <div class="card">
+        <span class="pill">自动</span>
+        <h4>② 感谢语</h4>
+        <p>总结后自动接一句，只输出这句本身。</p>
+      </div>
+      <div class="card" style="border-color:var(--red);">
+        <span class="pill" style="background:var(--red-bg);color:var(--red);">有条件</span>
+        <h4>③ 口径归纳建议</h4>
+        <p>命中可复用口径才建议入库。<b>未确认不写</b>（六道闸门：令牌/会话码/逐条确认/同意词/非空选/TOCTOU）。严禁说"已加入私有库"。</p>
+      </div>
+      <div class="card" style="border-color:var(--red);">
+        <span class="pill" style="background:var(--red-bg);color:var(--red);">写死</span>
+        <h4>④ 免责声明再输出一次</h4>
+        <p>对话收尾结束（全部任务完成、收尾流程走完或使用者示意结束）→ 按 0.0 口径<b>原样再输出一遍全文</b>；中间过程不重复。</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <b>三条顺序铁律</b>：① 有文件时「涉密门 → 预读卡 → 菜单」不可倒；② 预读卡在"要做什么"之前（先看清是什么，再问做什么）；③ 私有库「建议 ≠ 入库」，未确认不写。<br>
+    <b>四道数据闸门</b>：免责门（0.0 首次＋收尾各一次）· 涉密门（1.0.1）· 摘要门（1.0.2）· 私有库六道闸门（二十五节）。
+  </div>
+
+</div>
+</body>
+</html>

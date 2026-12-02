@@ -3224,6 +3224,20 @@ def check_version_consistency():
         p = os.path.join(ROOT, rel)
         if os.path.exists(p) and v not in _read(p):
             bad.append(rel)
+    # 随包说明书 docs/（流程说明三件）：版本标注必须跟上 SKILL。
+    # 为什么单列：这三份长期在包外维护，实测落后过十余版（v3.47.25 那轮修的时候还停在
+    # v3.47.9／v3.47.10，菜单写着 23 项 A–W）。入包后若不再守，使用者拿到的图与正文对不上，
+    # 而图比正文更容易被信——错在图上的代价比错在正文里更高。png 是渲染产物，无版本串，跳过。
+    ddir = os.path.join(ROOT, "docs")
+    if os.path.isdir(ddir):
+        for fn in sorted(os.listdir(ddir)):
+            if fn.endswith((".md", ".html")) and v not in _read(os.path.join(ddir, fn)):
+                bad.append("docs/%s" % fn)
+        # 正向：三件齐（说明／流程图／导图），缺一件使用者就少一条路。
+        for need in ("文档合规审查助手_工作流程说明.md", "文档合规审查助手_工作流程图.html",
+                     "文档合规审查助手_工作流程思维导图.html"):
+            if not os.path.exists(os.path.join(ddir, need)):
+                bad.append("docs/ 缺 %s" % need)
     # 脚本数口径（新增脚本时常漏改文档）
     n_py = len([f for f in os.listdir(os.path.join(ROOT, "scripts")) if f.endswith(".py")])
     for rel in ("SKILL.md", "README.md", "SECURITY.md"):
