@@ -3198,6 +3198,126 @@ def _check_questionnaire_libraries():
         info("提问结构：尺度与地位分两问（无「档位·档位」组合选项），总纲已立一屏一维度通则")
 
 
+# ── 双维度分级：风险三色 × 让步三档，红线 ⊂ 不可让 ──────────────────────
+def combo_check(risk, basis, concession, boundary="", user_quote=""):
+    """SKILL.md 4.4「九格组合一致性校验」的可执行判据。
+
+    risk      : "高" / "中" / "低"（法务轴）
+    basis     : "A1".."A5" / "内控明示" / "其他"（法律依据来源）
+    concession: "红线" / "不可让·商业" / "有条件让" / "可让"（业务轴）
+    boundary  : 三段式让步边界文本
+    user_quote: 使用者原话（内控红线须原文引用）
+    返回 None 表示组合合法；返回字符串说明违规原因。
+    """
+    legal = basis in ("A1", "A2", "A3", "A4", "A5")
+    # ① 风险高 × A1–A5 法定强制：锁配红线，禁降格
+    if risk == "高" and legal and concession != "红线":
+        return ("风险高且依据属 A1–A5 法定强制，让步档必须锁配「红线」；"
+                "判成「%s」等于把无效条款降格成可放行的商业底线" % concession)
+    # ② 风险低 × 不可让：只认使用者原话明示
+    if risk == "低" and concession in ("红线", "不可让·商业") and not user_quote.strip():
+        return "风险低却判为不可让，须原文引用使用者明示的内控口径；AI 不得臆测"
+    # ③ 风险高 × 可让：必须写明换什么对价
+    if risk == "高" and concession == "可让":
+        if not any(k in boundary for k in ("换", "对价")):
+            return "风险高却判为「可让」，让步边界须写明「换什么对价」，不得无偿让步"
+    # ④ 红线项：破线后果必须是「不签／退出」
+    if concession == "红线" and "不签" not in boundary and "退出" not in boundary:
+        return "红线项的让步边界须写明破线后果「不签／退出交易」"
+    return None
+
+
+def check_dual_axis():
+    """双维度分级口径守卫：三色原样、让步独立、红线⊂不可让、签否只看红线。"""
+    sk = _read(os.path.join(ROOT, "SKILL.md"))
+    # ① 正向：第四节标题与 4.1–4.7 齐备
+    if "## 四、双维度分级" not in sk:
+        err("SKILL.md 第四节不是双维度分级——三色风险轴与让步轴须分开")
+    for sec in ("4.1 风险程度三档", "4.2 让步程度三档", "4.3 红线 ⊂ 不可让",
+                "4.4 九格组合一致性校验", "4.5 签否只看红线项",
+                "4.6 让步底线表", "4.7 与既有档位的接口"):
+        if "### " + sec not in sk:
+            err("第四节缺小节「%s」——双维度口径不完整" % sec)
+    # ② 正向：关键判据齐备（只认真源 SKILL.md）
+    for tok, why in (
+        ("默认值是「有条件让」，不是「不可让」", "让步轴默认值写死，防止 AI 替业务拍板"),
+        ("让步档为建议值，须业务确认", "判档权分离的固定声明（不新增开场清单提问项）"),
+        ("退让路径优先", "红线三层判定链的第一层"),
+        ("红线 = 不可让 ∩", "红线⊂不可让的判据式"),
+        ("谁更可能先起诉", "「原告方所在地」假让步坑"),
+        ("不许编法条", "「禁止仲裁」内控红线不许编法条坑"),
+        ("原「高风险未解决不签署」同步作废", "签否规则改由红线项触发，旧规则须显式作废"),
+        ("禁止出现「综合评定为中风险」", "两轴冲突并列不折中"),
+        ("脚本侧零改动", "风险三色零改动、让步信息不塞意见表列"),
+    ):
+        if tok not in sk:
+            err("第四节缺「%s」（%s）" % (tok, why))
+    # ③ 反向：四档口径回潮即红
+    for tok in ("## 四、风险分级：四档", "风险四档分级", "评级(⛔红线"):
+        if tok in sk:
+            err("发现四档口径回潮「%s」——红线不占星级、风险仍是三色三档" % tok)
+    # ④ 组合校验函数自测（正反例，证明 9 格约束真的可执行）
+    cases = [
+        # (risk, basis, concession, boundary, user_quote, 期望合法?, 说明)
+        ("高", "A1", "红线", "能退到哪→底线→破线后果：不签", "", True, "法定强制锁红线"),
+        ("高", "A1", "不可让·商业", "升级决策", "", False, "法定强制不得降为商业不可让"),
+        ("高", "A1", "有条件让", "可让至→底线→破线后果", "", False, "法定强制不得谈替代"),
+        ("低", "内控明示", "红线", "破线：不签", "公司硬性禁止仲裁", True, "低风险内控红线须原话"),
+        ("低", "其他", "红线", "破线：不签", "", False, "低风险无原话不得臆测红线"),
+        ("高", "其他", "可让", "让 X 换 Y", "", True, "高风险可让但须有对价"),
+        ("高", "其他", "可让", "适当让步", "", False, "高风险可让无对价"),
+        ("中", "其他", "有条件让", "可让至 20%→底线→破线后果", "", True, "中风险有条件让（自由格）"),
+        ("高", "A5", "红线", "破线：退出交易", "", True, "A5 格式条款锁红线"),
+    ]
+    bad = []
+    for risk, basis, conc, bnd, quote, ok, why in cases:
+        got = combo_check(risk, basis, conc, bnd, quote)
+        if (got is None) != ok:
+            bad.append("%s：期望%s，实得%s" % (why, "合法" if ok else "违规", got or "合法"))
+    if bad:
+        err("九格组合校验函数自测失败：%s" % "；".join(bad))
+    else:
+        info("双维度守卫：第四节七小节齐备、关键判据 9 条齐备、四档回潮 0 处；"
+             "九格组合校验 %d 组正反例全部符合预期" % len(cases))
+
+    # ⑤ 跨文件同步：提示词版／教程／README／docs 三件／输出样例不得落后于正文口径
+    _sync = (
+        ("文档合规审查助手AI合同提示词版.md",
+         ("## 让步程度三档", "让步档 | 让步边界", "红线 ⊂ 不可让"),
+         ("必争 → 应争 → 可让", "| 优先级 | 退让方案")),
+        ("安装使用教程.md",
+         ("双维度分级", "让步档(不可让/有条件让/可让)", "签否只看红线项"),
+         ("优先级(必争/应争/可让)", "七要素")),
+        ("README.md",
+         ("风险三色分级（法务轴）× 让步三档（业务轴）",),
+         ()),
+        ("docs/文档合规审查助手_工作流程说明.md",
+         ("双维度分级", "让步边界"),
+         ("优先级（必争/应争/可让）", "七要素")),
+        ("docs/文档合规审查助手_工作流程图.html",
+         ("双维度分级", "让步边界三段式"),
+         ("三色分级<small>", "七要素")),
+        ("docs/文档合规审查助手_工作流程思维导图.html",
+         ("双维度：风险三色", "意见八要素"),
+         ("⑦ 三色分级", "意见七要素")),
+        ("samples/输出成品样例-审查意见报告（格式演示）.md",
+         ("让步档 | 让步边界", "签否建议", "红线 0 项"),
+         ("| 优先级 | 退让方案", "必争 1 项、应争 2 项")),
+    )
+    for rel, need, forbid in _sync:
+        fp = os.path.join(ROOT, rel)
+        if not os.path.exists(fp):
+            err("双维度同步：缺文件 %s" % rel)
+            continue
+        t = _read(fp)
+        for tok in need:
+            if tok not in t:
+                err("双维度同步：%s 缺「%s」——与 SKILL.md 第四节口径不一致" % (rel, tok))
+        for tok in forbid:
+            if tok in t:
+                err("双维度同步：%s 残留旧口径「%s」——退回必争/应争/可让或单一三色了" % (rel, tok))
+
+
 def check_version_consistency():
     """版本号一致性：SKILL.md frontmatter 为准，正文标题与各文档里的版本串都要跟上。
 
@@ -5650,6 +5770,7 @@ def main():
         check_reproducible_build()
         check_gitignore()
         check_skill_ext_lowercase()
+        check_dual_axis()
         check_version_consistency()
         check_upload_conflict_guide()
         _check_questionnaire_libraries()
