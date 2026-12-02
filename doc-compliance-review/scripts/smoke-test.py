@@ -259,6 +259,8 @@ try:
         m.check_revision_baseline()
     elif which == "notice_red":
         m.check_notice_red()
+    elif which == "revision_engine":
+        m.check_revision_engine()
     elif which == "manifest":
         # v3.35.2：清单门禁的结论有一半落在 INFO 里（「已配置」还是「未配下载页」），
         # 只回传 errs/warns 就验不到「守卫有没有撒谎」，故下方一并回传 infos。
@@ -565,6 +567,28 @@ def _inject_gate_tests(tmp):
                 'NOTICE_HINT = "仅为提示语，正式版须删除本段提示语！"')
     else:
         out.append(("反向注入㉛：提示语变体注入 → 守卫必须拦下", False, "注入点未命中"))
+
+    # ㉜㉝ 保真修订引擎（v3.47.15）：未改动内容被整段删除重写（使用者实证截图）——
+    #     机制归集第 37 号引擎＋三道审计闸＋硬阻断。注入点同样在 ⑩ 组之前
+    #     （假 SKILL.md 覆盖后 revision_engine 读不到真口径会报缺项，与注入无关的假红）。
+    if rewrite("make-docx.py", "meta_leak_violations(spec)", "_leak_violations(spec)"):
+        bad, errs, _ = run_gate("revision_engine")
+        hit = any("meta_leak_violations(spec)" in m for m in errs)
+        case("反向注入㉜：删元语混入审计挂点 → 引擎守卫必须拦下",
+             hit, "已报审计①挂点缺失", "未报；" + (bad or "errs=%s" % errs))
+        rewrite("make-docx.py", "_leak_violations(spec)", "meta_leak_violations(spec)")
+    else:
+        out.append(("反向注入㉜：删元语审计挂点 → 必须拦下", False, "注入点未命中"))
+
+    if rewrite("revision-engine.py", "def reject_all_text(", "def _reject_all_text_disabled("):
+        bad, errs, _ = run_gate("revision_engine")
+        hit = any("reject_all_text(" in m for m in errs)
+        case("反向注入㉝：引擎删「拒绝全部修订」重建 → 守卫必须拦下",
+             hit, "已报 reject_all_text 缺失", "未报；" + (bad or "errs=%s" % errs))
+        rewrite("revision-engine.py", "def _reject_all_text_disabled(",
+                "def reject_all_text(")
+    else:
+        out.append(("反向注入㉝：删 reject_all_text → 必须拦下", False, "注入点未命中"))
 
     # ⑩–⑬ 格式缺省（v3.25.7）：代码默认只出 WORD 是有意的，但必须是**明示的缺省**，
     #    不能是静默的。守卫一旦失效，症状不是报错而是"用户拿到一份 WORD 还以为只有这一种"。
@@ -3456,6 +3480,20 @@ def main():
         check("门禁守卫 check_notice_red 已注册",
               "def check_notice_red" in _ck and "check_notice_red()" in _ck,
               "红字守卫缺或未注册")
+        # v3.47.15：保真修订引擎归集＋三道审计闸＋硬阻断（未改动内容零修订）。
+        _eng = open(os.path.join(HERE, "revision-engine.py"), encoding="utf-8").read()
+        check("保真修订引擎三道审计闸在（元语混入/恒等/拒绝全部==原稿）",
+              "def meta_leak_violations(" in _eng and "META_LEAK_MARKS" in _eng
+              and "def ops_identity_ok(" in _eng
+              and "def verify_trackchanges(" in _eng and "def reject_all_text(" in _eng,
+              "引擎审计闸缺项")
+        check("make-docx 挂三道闸且硬阻断退码 2",
+              "meta_leak_violations(spec)" in _mk and "ops_identity_ok(" in _mk
+              and "verify_trackchanges(paras, snaps)" in _mk and "sys.exit(2)" in _mk,
+              "审计闸挂点缺项")
+        check("门禁守卫 check_revision_engine 已注册",
+              "def check_revision_engine" in _ck and "check_revision_engine()" in _ck,
+              "守卫缺或未注册")
     except Exception as e:
         check("交互双模式自检", False, repr(e))
 

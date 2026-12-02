@@ -151,6 +151,9 @@ def _load_engine(dashed, plain):
     return mod
 
 
+_load_engine("revision-engine", "revision_engine")  # 保真修订引擎（v3.47.15，能力 11 真源）
+                                                   #   ——细粒度 diff＋原稿级修订注入＋保真审计
+                                                   #   单一真源；须在 doc-ir 之前载入（doc-ir 引用它）
 _load_engine("doc-ir", "doc_ir")                  # 第 17 号引擎：内容层
 _load_engine("style-engine", "style_engine")      # 第 19 号引擎：风格
 _load_engine("format-engine", "format_engine")    # 第 18 号引擎：格式
@@ -159,8 +162,17 @@ _load_engine("rev-humanize", "rev_humanize")       # 第 36 号脚本：修订�
 from rev_humanize import humanize_file as _rh_humanize
 
 from doc_ir import (clauses, title, template_spec, template_name, original_text,
-                    inline_diff, md_diff_text, diff_rows,
+                    diff_rows,
                     DIFF_HEADERS, DIFF_KEYS, mm_tree)
+# 保真修订引擎：细粒度 diff＋原稿级修订注入＋保真审计的真源（v3.47.15 起归集，
+# doc-ir/make-docx 原有实现已逐字迁入，此处只引用不再各养一份）。
+from revision_engine import (inline_diff, md_diff_text,               # noqa: F401
+                             _rev_norm, _rev_para_text, _rev_plain_runs, _rev_merge_runs,
+                             _rev_rpr, _rev_make_run, _rev_existing_ids, _rev_next_id,
+                             _rev_write_para, _rev_all_paras, _rev_locate, _rev_find_span,
+                             meta_leak_violations, meta_leak_marks, ops_identity_ok,
+                             snapshot_texts, verify_trackchanges, verify_redline,
+                             _REV_IDS)
 # 风格引擎：样式档位 ＋ 段落角色推断 ＋ 版式套用（只认 python-docx 的段落对象；
 # md/html/pptx/svg 各有自己的版式真源，不走这里）。
 from style_engine import (STYLE_ORDER, STYLE_PRESETS, set_style, para_role, apply_role,
@@ -662,7 +674,14 @@ def add_clause_note(doc, runs, c):
 
 def render_diff_runs(p, o, v, kind):
     """把差异序列渲到一个段落：tracked=Word 原生修订，redline=删除线/下划线。"""
-    for tag, txt in inline_diff(o, v):
+    _ops = inline_diff(o, v)
+    # 保真审计②（硬阻断，重建路径同查）：恒等破缺＝引擎自身 bug，不出件。
+    if not ops_identity_ok(_ops, o or "", v or ""):
+        print("[make-docx] 保真审计②失败：diff 恒等破缺"
+              "（equal+delete≠原文 或 equal+insert≠改后）——修订拒绝出件（退码 2）。",
+              file=sys.stderr)
+        sys.exit(2)
+    for tag, txt in _ops:
         if tag == "equal":
             p.add_run(txt)
         elif tag == "delete":
@@ -1104,250 +1123,11 @@ def from_source_docx(spec, kind):
 REV_FALLBACK = {"reason": "", "hit": 0, "miss": 0}   # 供主流程读取并在三处标注降级
 
 
-def _rev_norm(s):
-    """比对用归一：全半角、空白一律抹平，只留实质字符（原稿排版空格多，不归一会永远对不上）。"""
-    s = unicodedata.normalize("NFKC", s or "")
-    return re.sub(r"[\s\u3000]+", "", s)
-
-
-def _rev_para_text(p):
-    """段落可见文字：w:t 正常文字 ＋ w:delText 已删文字（防二次处理时偏移错位）。"""
-    try:
-        return "".join(t.text or "" for t in p._p.iter(qn("w:t")))
-    except Exception:
-        return p.text or ""
-
-
-def _rev_plain_runs(p):
-    """可参与改写的 run：排除图形、域、脚注引用、制表与换行（这些 run 动了会丢对象）。"""
-    out = []
-    for r in p.runs:
-        el = r._element
-        if any(el.findall(".//" + qn(t)) for t in
-               ("w:drawing", "w:pict", "w:object", "w:fldChar", "w:instrText",
-                "w:footnoteReference", "w:endnoteReference", "w:br", "w:tab")):
-            continue
-        if r.text:
-            out.append(r)
-    return out
-
-
-def _rev_merge_runs(p):
-    """run 合并预处理：同段落相邻纯文字 run 合为一个（保留首个 run 的字符格式）。
-
-    Word 常把一句话切成多个 run（拼写检查、中英混排、格式微差）；不合并则插入位置碎裂、
-    痕迹读数失真。返回合并掉的 run 数。
-    """
-    runs = _rev_plain_runs(p)
-    if len(runs) < 2:
-        return 0
-    head = runs[0]
-    for r in runs[1:]:
-        head.text = (head.text or "") + (r.text or "")
-        r._element.getparent().remove(r._element)
-    return len(runs) - 1
-
-
-def _rev_rpr(run):
-    """取 run 字符格式（rPr 深拷贝），供新建 run 继承原样式。"""
-    if run is None:
-        return None
-    rpr = run._element.find(qn("w:rPr"))
-    return copy.deepcopy(rpr) if rpr is not None else None
-
-
-def _rev_make_run(text, rpr, kind, tracked=True):
-    """构造 run。
-
-    tracked=True（修订版）：删除文字必须放 `<w:delText>` —— 这是 OOXML 规定，
-    放 `w:t` 进 `<w:del>` 里 Word 会当成非法内容；
-    tracked=False（红线版）：删除只是"打了个删除线的普通文字"，必须用 `w:t`，
-    否则离开修订功能后这段字在 Word 里根本不显示。
-    """
-    r = OxmlElement("w:r")
-    if rpr is not None:
-        r.append(copy.deepcopy(rpr))
-    t = OxmlElement("w:delText" if (kind == "del" and tracked) else "w:t")
-    t.set(qn("xml:space"), "preserve")
-    t.text = text
-    r.append(t)
-    return r
-
-
-def _rev_existing_ids(doc):
-    """收集全文档已用的 w:id，避免新痕迹 id 与原稿已有修订撞号（撞号 Word 会静默合并）。"""
-    used = set()
-    for el in doc.element.body.iter():
-        v = el.get(qn("w:id"))
-        if v and v.lstrip("-").isdigit():
-            used.add(int(v))
-    return used
-
-
-_REV_IDS = [set()]
-
-
-def _rev_next_id():
-    _REV_IDS[0].add(max(_REV_IDS[0] | {1000}) + 1)
-    return max(_REV_IDS[0])
-
-
-def _rev_write_para(p, ops, kind, author, date):
-    """按 diff 结果重建段落内的 run 序列，段落属性（pPr）与样式一概不动。
-
-    kind=tracked：新增包 `<w:ins>`、删除包 `<w:del>`（内为 `<w:delText>`）——Word 可逐条接受/拒绝；
-    kind=redline：不生成修订标记，改为红字下划线／灰字删除线。
-    返回痕迹处数。
-    """
-    runs = _rev_plain_runs(p)
-    if not runs:
-        return 0
-    base = _rev_rpr(runs[0])
-    # 原文逐字符 → 归属格式（"没改的字"尽量保持原样，中英混排不会整段变字体）
-    flat = []
-    for r in runs:
-        rpr = _rev_rpr(r) or base
-        for ch in r.text or "":
-            flat.append((ch, rpr))
-    for r in runs:
-        r._element.getparent().remove(r._element)
-
-    pend = []
-    marks = [0]
-
-    def flush():
-        if not pend:
-            return
-        buf = []
-        for txt, rpr, k in pend:
-            if buf and buf[-1][2] == k and _rev_rpr_key(buf[-1][1]) == _rev_rpr_key(rpr):
-                buf[-1] = (buf[-1][0] + txt, buf[-1][1], k)
-            else:
-                buf.append((txt, rpr, k))
-        for txt, rpr, k in buf:
-            el = _rev_make_run(txt, rpr, k, tracked=(kind == "tracked"))
-            if kind == "tracked" and k in ("ins", "del"):
-                wrap = OxmlElement("w:ins" if k == "ins" else "w:del")
-                wrap.set(qn("w:id"), str(_rev_next_id()))
-                wrap.set(qn("w:author"), author)
-                wrap.set(qn("w:date"), date)
-                wrap.append(el)
-                p._p.append(wrap)
-            else:
-                p._p.append(el)
-                if kind == "redline" and k in ("ins", "del"):
-                    from docx.text.run import Run as _Run
-                    _rev_style_mark(_Run(el, p), k)
-        pend.clear()
-
-    pos = 0
-    for op, txt in ops:
-        if op == "equal":
-            for ch in txt:
-                rpr = flat[pos][1] if pos < len(flat) else base
-                pos += 1
-                pend.append((ch, rpr, "keep"))
-        elif op == "delete":
-            rpr = flat[pos][1] if pos < len(flat) else base
-            pos += len(txt)
-            marks[0] += 1
-            pend.append((txt, rpr, "del"))
-        else:
-            rpr = flat[pos][1] if pos < len(flat) else (flat[-1][1] if flat else base)
-            marks[0] += 1
-            pend.append((txt, rpr, "ins"))
-        flush()
-    flush()
-    return marks[0]
-
-
-def _rev_rpr_key(rpr):
-    try:
-        return etree.tostring(rpr) if rpr is not None else b""
-    except Exception:
-        return b""
-
-
-def _rev_style_mark(run, kind):
-    """红线版：删除→灰色删除线；新增→红色下划线（与既有红线版同色值）。"""
-    try:
-        if kind == "del":
-            run.font.strike = True
-            run.font.color.rgb = RGBColor(0x80, 0x80, 0x80)
-        elif kind == "ins":
-            run.font.underline = True
-            run.font.color.rgb = RGBColor(0xC0, 0x00, 0x00)
-    except Exception:
-        pass
-
-
-def _rev_all_paras(doc):
-    """全文档段落（含表格内）——表格里的条款同样要能改。"""
-    out = list(doc.paragraphs)
-    for tb in doc.tables:
-        for row in tb.rows:
-            for cell in row.cells:
-                out.extend(cell.paragraphs)
-    return out
-
-
-def _rev_locate(paras, c, start=0):
-    """定位条款段落的索引：先标题精确等值，再标题包含，最后原文片段。
-
-    返回 (index, mode)，找不到返回 (-1, None)。start 用于顺序前进，避免同一标题重复命中。
-    **标题命中不算数**：标题对上但 original 不在该段时，视同没找到——否则修订痕迹会
-    打到不相干的段落上（AI 给的 heading 常带前缀，如把前言当标题、把条款正文当 original）。
-    """
-    texts = [_rev_norm(_rev_para_text(p)) for p in paras]
-    o = _rev_norm(c.get("original"))
-
-    def _fits(i):
-        if not o:
-            return True
-        return o[:40] in texts[i] if len(o) > 8 else True
-
-    h = _rev_norm(c.get("heading"))
-    if h:
-        for i in range(start, len(texts)):
-            if texts[i] == h and _fits(i):
-                return i, "heading"
-        for i in range(start, len(texts)):
-            if texts[i] and h in texts[i] and _fits(i):
-                return i, "heading~"
-    if len(o) >= 8:
-        probe = o[:24]
-        for i in range(start, len(texts)):
-            if probe and probe in texts[i]:
-                return i, "fragment"
-    # 标题/片段都对不上，但标题段存在 → 仍然返回标题段（调用方会因 original 不匹配而跳过）
-    if h:
-        for i in range(start, len(texts)):
-            if texts[i] and h in texts[i]:
-                return i, "heading!"
-    return -1, None
-
-
-def _rev_find_span(cur, o):
-    """在段落现存文字里找原文片段起止（归一化匹配后映射回原始下标）。"""
-    if not o:
-        return -1, -1
-    i = cur.find(o)
-    if i >= 0:
-        return i, i + len(o)
-    # 归一化差异（多空格/全角）时的模糊定位：逐字符在归一化后的串上定位
-    nc, no_ = _rev_norm(cur), _rev_norm(o)
-    j = nc.find(no_)
-    if j < 0:
-        return -1, -1
-    # 把归一化下标映射回原文下标
-    idx_map, k = [], 0
-    for ch in cur:
-        if not re.match(r"[\s\u3000]", ch):
-            idx_map.append(k)
-        k += 1
-    if j >= len(idx_map) or j + len(no_) - 1 >= len(idx_map):
-        return -1, -1
-    return idx_map[j], idx_map[j + len(no_) - 1] + 1
+# _rev_norm / _rev_para_text / _rev_plain_runs / _rev_merge_runs / _rev_rpr /
+# _rev_make_run / _rev_existing_ids / _rev_next_id / _rev_write_para / _rev_rpr_key /
+# _rev_style_mark / _rev_all_paras / _rev_locate / _rev_find_span 已逐字迁入
+# scripts/revision-engine.py（第 37 号引擎：保真修订，v3.47.15）——算法一字未动，
+# 保真机制单一真源；上方 from revision_engine import 处引用。
 
 
 def from_source_docx_rev(spec, kind):
@@ -1376,12 +1156,13 @@ def from_source_docx_rev(spec, kind):
     paras = _rev_all_paras(doc)
     for p in paras:                       # run 合并预处理
         _rev_merge_runs(p)
+    snaps = snapshot_texts(paras)         # 保真审计③基准线：注入前原稿逐段快照
 
     author = (REVIEWER or "AI 文档合规审查助手").replace('"', "")
     date = datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%SZ")
     _REV_IDS[0] = _rev_existing_ids(doc)
 
-    hit, miss, cursor = 0, [], 0
+    hit, miss, cursor, _streams = 0, [], 0, {}   # _streams: 段序→期望字符流（审计③红线版口径）
     for c in cs:
         o = (c.get("original") or "").strip()
         v = (c.get("revised") or "").strip()
@@ -1407,7 +1188,14 @@ def from_source_docx_rev(spec, kind):
         ops = inline_diff(cur, newtext)
         if not ops or [t for t in ops if t[0] != "equal"] == []:
             continue
+        # 保真审计②（硬阻断）：diff 恒等破缺＝引擎自身 bug，宁可不出也不能错改一字。
+        if not ops_identity_ok(ops, cur, newtext):
+            print("[make-docx] 保真审计②失败：条款「%s」的 diff 恒等破缺"
+                  "（equal+delete≠原文 或 equal+insert≠改后）——修订拒绝出件（退码 2）。"
+                  % (c.get("heading") or o[:16]), file=sys.stderr)
+            sys.exit(2)
         n = _rev_write_para(p, ops, kind, author, date)
+        _streams[idx] = "".join(t for _, t in ops)
         if not n:
             miss.append(c.get("heading") or o[:16])
             continue
@@ -1423,6 +1211,19 @@ def from_source_docx_rev(spec, kind):
     if hit == 0:
         REV_FALLBACK["reason"] = REV_FALLBACK["reason"] or "原稿中未能定位任何待修改条款"
         return None
+    # 保真审计③（硬阻断）：tracked＝逐段「拒绝全部修订」重建须逐字等于注入前原稿——
+    # "未改动内容零丢失零改写"的物理证明（WPS/MS Office 修订规则的机器可验形态）；
+    # redline＝字符流恒等（红线版痕迹是纯格式、无 w:ins/w:del 元素，「拒绝全部」
+    # 语义不存在——首跑冒烟实测：套 reject_all 口径会把插入文字也算进"原文"，假红）。
+    if kind == "tracked":
+        _bad = verify_trackchanges(paras, snaps)
+    else:
+        _bad = verify_redline(paras, _streams)
+    if _bad:
+        print("[make-docx] 保真审计③失败：%d 个段落自检不等（首处段序 %d：%s → %s）"
+              "——修订拒绝出件（退码 2）。" % (len(_bad), _bad[0][0], _bad[0][1], _bad[0][2]),
+              file=sys.stderr)
+        sys.exit(2)
     print("[make-docx] 原稿级修订：以原稿做底注入 %d 处%s痕迹（%s）"
           % (hit, "修订" if kind == "tracked" else "红线", os.path.basename(path)))
     return doc
@@ -1893,6 +1694,20 @@ def main():
     TIER_MAP = {}
     for _t in types:
         TIER_MAP[_t] = resolve_tier(_t, _probe, {})[0]   # 生成前按「生成成功」预判
+    # 保真审计①（v3.47.15，硬阻断）：spec.original/revised 禁混入审查元语。
+    # 元语混进条款文本，diff 会把它们当"要改的内容"整段删除重写（使用者实证截图的
+    # 直接形态）——命中即逐处定位报错、退码 2、不出件；AI 侧须修正 spec（逐字照录
+    # 原稿、意见只写进批注/报告字段）后重跑。
+    if any(t in types for t in ("tracked", "redline")):
+        _viol = meta_leak_violations(spec)
+        if _viol:
+            for _h, _f, _m in _viol:
+                print("[make-docx] 保真审计①：条款「%s」的 %s 字段混入审查元语（%s）——"
+                      "original 须逐字照录原稿、revised 只写改后条款文本，意见只进批注/报告。"
+                      % (_h, _f, _m), file=sys.stderr)
+            print("[make-docx] 错误：%d 处元语混入，修订版/红线版拒绝出件（退码 2）。"
+                  % len(_viol), file=sys.stderr)
+            sys.exit(2)
     made, docx_paths, TIER_LEDGER = [], [], {}   # TIER_LEDGER: slug → (tier, reason)（§3.3 注记与 §3.5 汇总共用）
     for t in types:
         if t in ("original", "masked") and not original_text(spec):

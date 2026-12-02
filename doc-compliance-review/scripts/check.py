@@ -1697,6 +1697,69 @@ def check_notice_red():
     info("红字口径在（提示段白名单/正文不刷红/提示语固定句/脚本落地）")
 
 
+def check_revision_engine():
+    """保真修订引擎（v3.47.15，第 37 号引擎 revision-engine.py）。
+
+    真出过的事：修订稿把**没改动的内容也整段删除重写**，审查元语混进条款文本，
+    不符合 WPS/MS Office 修订规则。三层失守：规则无逐字口径、diff 退化不报警、
+    产出零校验。现归集单一真源＋三道审计闸（元语混入/diff 恒等/拒绝全部修订==原稿），
+    任一命中即硬阻断不出件（退码 2）。守卫两头查：
+      正向：引擎存在、doc-ir/make-docx 引用、三道闸与硬阻断挂点在、SKILL 口径 token 齐；
+      反向：保真机制不得在 doc-ir/make-docx 里留旧副本（归集后各养一份＝漂移温床）。
+    """
+    eng_p = os.path.join(ROOT, "scripts", "revision-engine.py")
+    eng = _read(eng_p)
+    di = _read(os.path.join(ROOT, "scripts", "doc-ir.py"))
+    mk = _read(os.path.join(ROOT, "scripts", "make-docx.py"))
+    sk = _read(os.path.join(ROOT, "SKILL.md"))
+    if not eng:
+        err("缺 scripts/revision-engine.py——保真修订机制失去单一真源")
+        return
+    # 正向：引擎本体三道闸＋注入机制
+    for tok, why in (
+        ("def inline_diff(", "细粒度 diff 缺失（句读对齐＋字符级细分）"),
+        ("def _rev_write_para(", "原稿级修订注入缺失"),
+        ("def meta_leak_violations(", "保真审计①元语混入审计缺失"),
+        ("META_LEAK_MARKS", "元语黑名单缺失"),
+        ("def ops_identity_ok(", "保真审计②diff 恒等校验缺失"),
+        ("def verify_trackchanges(", "保真审计③出件前自检缺失"),
+        ("def reject_all_text(", "「拒绝全部修订」重建文本缺失"),
+        ("def snapshot_texts(", "注入前原稿快照缺失"),
+    ):
+        if tok not in eng:
+            err("revision-engine.py 缺「%s」：%s" % (tok, why))
+    # 正向：引用方接线（doc-ir re-export ＋ make-docx 载入与三道闸挂点）
+    if "from revision_engine import inline_diff, md_diff_text" not in (di or ""):
+        err("doc-ir.py 未引用保真修订引擎——diff 出现第二真源")
+    for tok, why in (
+        ('_load_engine("revision-engine", "revision_engine")', "make-docx 未载入保真修订引擎"),
+        ("from revision_engine import", "make-docx 未引用引擎（机制仍在本地养副本？）"),
+        ("meta_leak_violations(spec)", "保真审计①未挂到 main（元语混入不拦截）"),
+        ("sys.exit(2)", "保真审计硬阻断缺退码 2——带病出件"),
+        ("ops_identity_ok(", "保真审计②未挂（diff 恒等不查）"),
+        ("verify_trackchanges(paras, snaps)", "保真审计③未挂（拒绝全部修订≠原稿不拦）"),
+        ("snapshot_texts(paras)", "注入前原稿快照缺失（审计③无基准线）"),
+    ):
+        if tok not in (mk or ""):
+            err("make-docx.py 缺「%s」：%s" % (tok, why))
+    # 正向：SKILL.md 口径
+    for tok, why in (
+        ("保真修订引擎", "引擎口径未入 SKILL"),
+        ("逐字照录", "spec.original 逐字照录硬规则未写"),
+        ("未改动的原句必须保留、不产生修订", "修订形态铁律未写"),
+        ("审查元语", "元语禁令未写"),
+        ("退码 2", "硬阻断处置未写"),
+    ):
+        if tok not in (sk or ""):
+            err("SKILL.md 缺「%s」：%s" % (tok, why))
+    # 反向：归集后不得留旧副本（双真源＝漂移温床——改一处忘其余正是本次根因之一）
+    if "def _rev_norm(" in (mk or ""):
+        err("make-docx.py 仍残留 _rev_norm 副本——保真机制已归集引擎，不得各养一份")
+    if "def _units(" in (di or ""):
+        err("doc-ir.py 仍残留 _units 副本——细粒度 diff 已归集引擎，不得各养一份")
+    info("保真修订引擎在（单一真源/三道审计闸/硬阻断退码2/SKILL 口径/无旧副本）")
+
+
 def check_output_format_default():
     """默认交付格式：只出 WORD，不主动加 PDF。
 
@@ -5306,6 +5369,7 @@ def main():
         check_interaction_mode()
         check_revision_baseline()
         check_notice_red()
+        check_revision_engine()
         check_brief_summary_gate()
         check_output_format_default()
         check_reviewer_three_asks()

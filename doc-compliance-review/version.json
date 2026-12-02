@@ -3,22 +3,40 @@
   "product": "文档合规审查助手AI合同",
   "skill_id": "doc-compliance-review",
   "latest": {
-    "version": "3.47.14",
+    "version": "3.47.15",
     "date": "2026-12-02",
-    "summary": "非正文提示性文字（免责声明/起草说明与免责/使用须知/编制说明/保真溯源/降级提示）在 docx 一律红字（HTML/md 本就不含这些说明段），正文条款不动；提示语可缺省，一旦出现必须写固定句「仅为提示语，正式版须删除本段提示语！」红字单独一行；加 paint_notice_red＋check_notice_red 守卫",
+    "summary": "保真修订引擎（第37号引擎）落成：归集细粒度diff＋原稿级修订注入＋保真审计为单一真源；spec.original/revised 逐字照录硬规定（禁混入审查元语），元语混入/原文被改写一律硬阻断不出件（退码2）并逐处定位；出件前修订结构自检（拒绝全部修订重建文本须逐字等于注入前原稿段落）",
     "changes": [
-      "SKILL.md 3.4 写死「非正文提示性文字一律红字」：列全提示段落落点（起草说明与免责/免责声明/使用须知/编制说明/交付说明/保真溯源/降级提示），明确正文条款/合同原文/审查意见不刷红；撰写时「起草说明与免责」须独立成段加粗小标题否则脚本识别不到",
-      "SKILL.md 提示语口径：可缺省，一旦写任何提示语必须原样用固定句「仅为提示语，正式版须删除本段提示语！」红字单独一行，不得自拟「请删除本段」变体",
-      "make-docx.py 新增 paint_notice_red：保存前统一扫描，提示标题白名单命中整段红并向后延伸到下一标题段（AI 现场塞进正文的提示段也能整段变红），引导词/提示语固定句命中整段红；标题段用 Heading/Title 样式或 run.bold 判定以准确截断延伸范围",
-      "check.py 新增 check_notice_red 守卫：正向查 SKILL.md 6 token＋脚本 3 处实现，反向查自拟提示语变体"
+      "新建 scripts/revision-engine.py：细粒度 diff（句读对齐＋字符级细分，自 doc-ir 迁入）、原稿级修订注入全套（_rev_*，自 make-docx 迁入）、保真审计（元语混入/恒等校验/修订结构自检）——保真机制从此单一真源",
+      "doc-ir.py / make-docx.py 改为引用引擎并 re-export（format-engine 经 doc_ir 引用不变），算法逐字未动、行为不变",
+      "新增保真审计三件：meta_leak_violations（spec.original/revised 禁混入「优先级/柔性话术/评级/风险描述/修改建议/法律依据」等审查元语）、ops_identity_ok（equal+del==原文、equal+ins==改后 的数学恒等）、verify_trackchanges（出件前重建「拒绝全部修订」文本须逐字等于注入前原稿段落）",
+      "硬阻断：修订/红线类产出前审计 spec，元语混入或恒等破缺 → 终端逐处定位报错、退码 2、不出件——使用者截图的「未改动内容整段删除重写」从此带病不出",
+      "SKILL.md 固化 spec 逐字照录口径：original 逐字照录原稿、revised 只写改后条款文本、未改动句子不得改写"
     ],
     "download_page": "https://github.com/asktai/doc-compliance-review/releases",
     "files": {
-      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.14/doc-compliance-review_v3.47.14_20261202.skill",
-      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.14/doc-compliance-review_v3.47.14_20261202.zip"
+      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.15/doc-compliance-review_v3.47.15_20261202.skill",
+      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.15/doc-compliance-review_v3.47.15_20261202.zip"
     }
   },
   "history": [
+    {
+      "version": "v3.47.15",
+      "date": "2026-12-02",
+      "summary": "保真修订引擎（第37号引擎）落成：归集细粒度diff＋原稿级修订注入＋保真审计为单一真源；spec.original/revised 逐字照录硬规定（禁混入审查元语），元语混入/原文被改写一律硬阻断不出件（退码2）并逐处定位；出件前修订结构自检（拒绝全部修订重建文本须逐字等于注入前原稿段落）",
+      "changes": [
+        "新建 scripts/revision-engine.py：细粒度 diff（句读对齐＋字符级细分，自 doc-ir 迁入）、原稿级修订注入全套（_rev_*，自 make-docx 迁入）、保真审计（元语混入/恒等校验/修订结构自检）——保真机制从此单一真源",
+        "doc-ir.py / make-docx.py 改为引用引擎并 re-export（format-engine 经 doc_ir 引用不变），算法逐字未动、行为不变",
+        "新增保真审计三件：meta_leak_violations（spec.original/revised 禁混入「优先级/柔性话术/评级/风险描述/修改建议/法律依据」等审查元语）、ops_identity_ok（equal+del==原文、equal+ins==改后 的数学恒等）、verify_trackchanges（出件前重建「拒绝全部修订」文本须逐字等于注入前原稿段落）",
+        "硬阻断：修订/红线类产出前审计 spec，元语混入或恒等破缺 → 终端逐处定位报错、退码 2、不出件——使用者截图的「未改动内容整段删除重写」从此带病不出",
+        "SKILL.md 固化 spec 逐字照录口径：original 逐字照录原稿、revised 只写改后条款文本、未改动句子不得改写"
+      ],
+      "download_page": "https://github.com/asktai/doc-compliance-review/releases",
+      "files": {
+        "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.15/doc-compliance-review_v3.47.15_20261202.skill",
+        "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.15/doc-compliance-review_v3.47.15_20261202.zip"
+      }
+    },
     {
       "version": "v3.47.14",
       "date": "2026-12-02",
@@ -1427,5 +1445,5 @@
   ],
   "_维护说明": "出包后请同步更新本文件（latest 段与 history）。真源是 SKILL.md 的 version 与 VERSION.md 的沿革；本文件是'对外公布的清单'，须与真源一致，否则使用者会被引向旧版。",
   "schema": 1,
-  "version": "3.47.14"
+  "version": "3.47.15"
 }

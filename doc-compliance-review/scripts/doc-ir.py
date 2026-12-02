@@ -148,130 +148,26 @@ def template_name(spec):
     return template_spec(spec)["name"] or (title(spec) + "（模板版）")
 
 
-# ---------------------------------------------------------------- 细粒度修订
-# 句读对齐 ＋ 块内字符级细分：只标到改动的最小范围
-_SUB_SPLIT = re.compile(r"([。；！？：，、\n])")
+# ---------------------------------------------------------------- 细粒度修订（v3.47.15 归集保真修订引擎）
+# 句读对齐＋块内字符级细分的 diff 原语已**逐字迁入** scripts/revision-engine.py
+# （第 37 号引擎：保真修订）——保真修订机制从此单一真源；本层 re-export 维持
+# 既有 API（format-engine 经 doc_ir 引用不变）。算法未动，行为不变。
+#
+# 引擎自引导：本文件可能经 make-docx 的 _load_engine 链加载（引擎已注册则跳过），
+# 也可能被 format-engine 独立引导（此处自注册兜底）。载入方式同 make-docx.py 的
+# _load_engine（连字符脚本须按下划线名注册进 sys.modules，坑见 make-docx.py 注释①②③）。
+import importlib.util as _ilu
+from importlib.machinery import SourceFileLoader as _SFL
 
+if "revision_engine" not in _sys.modules:
+    _de_lob = _SFL("revision_engine", os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "revision-engine.py"))
+    _de_mod = _ilu.module_from_spec(
+        _ilu.spec_from_loader("revision_engine", _de_lob))
+    _sys.modules["revision_engine"] = _de_mod
+    _de_lob.exec_module(_de_mod)
 
-def _units(text):
-    """按句读切成片段（标点保留在前一片末尾）——中文无词边界，句读是修订的自然粒度。"""
-    parts = _SUB_SPLIT.split(text or "")
-    us = []
-    for i in range(0, len(parts) - 1, 2):
-        piece, sep = parts[i], parts[i + 1]
-        if piece or sep:
-            us.append(piece + sep)
-    if parts and parts[-1]:
-        us.append(parts[-1])
-    return us
-
-
-def _tokenize(s):
-    """把字符串切成「不可再切」的最小单元：数字串（含千分位/小数/百分号）与英文单词各算一个。
-
-    不这么做就会出「30% → 20%」被切成「删 3 / 增 20…4 / 留 0%」这种碎渣式修订——
-    显示出来是「320%」，审阅者得逐片接受，人看着累也容易看漏。中文按字切即可（无词边界）。
-    """
-    return re.findall(
-        r"\d{4}\s*年\s*(?:\d{1,2}\s*月(?:\s*\d{1,2}\s*日)?)?"
-        r"|\d{1,2}\s*月\s*\d{1,2}\s*日"
-        r"|\d[\d,.]*%?"
-        r"|[A-Za-z]+(?:['-][A-Za-z]+)*"
-        r"|.", s or "")
-
-
-def _char_ops(a, b):
-    """字符级 diff：把一段「整体改写」拆到改动的最小范围（数字与英文词不切开）。"""
-    ta, tb = _tokenize(a), _tokenize(b)
-    ops = []
-    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, ta, tb, autojunk=False).get_opcodes():
-        if tag == "equal":
-            ops.append(("equal", "".join(ta[i1:i2])))
-        elif tag == "delete":
-            ops.append(("delete", "".join(ta[i1:i2])))
-        elif tag == "insert":
-            ops.append(("insert", "".join(tb[j1:j2])))
-        else:
-            if ta[i1:i2]:
-                ops.append(("delete", "".join(ta[i1:i2])))
-            if tb[j1:j2]:
-                ops.append(("insert", "".join(tb[j1:j2])))
-    return ops
-
-
-def _merge_ops(ops):
-    out = []
-    for tag, txt in ops:
-        if not txt:
-            continue
-        if out and out[-1][0] == tag:
-            out[-1] = (tag, out[-1][1] + txt)
-        else:
-            out.append((tag, txt))
-    return out
-
-
-def inline_diff(old, new, thr=0.4, max_ops=80):
-    """原文→修改后 的差异序列 [(equal|delete|insert, text)]，供修订版与红线版渲染。
-
-    两级比对：先按句读对齐（改动往往只在一两处，其余须原样保留），
-    再对"整句被替换"的块降到字符级——这是"只改了某处却整段显示为改动"的根因：
-    旧实现一旦发现条款文本不同就整段 del＋ins。
-    差异过大（相似度 < thr）或碎片过多（> max_ops，审阅时会难以逐条处理）时
-    退化为整段替换，保证可读性优先于极细粒度。
-    """
-    old, new = old or "", new or ""
-    if not old:
-        return [("insert", new)] if new else []
-    if not new:
-        return [("delete", old)]
-    if old == new:
-        return [("equal", old)]
-    if difflib.SequenceMatcher(None, old, new, autojunk=False).ratio() < thr:
-        return [("delete", old), ("insert", new)]
-    ao, bo = _units(old), _units(new)
-    ops = []
-    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, ao, bo, autojunk=False).get_opcodes():
-        if tag == "equal":
-            ops.append(("equal", "".join(ao[i1:i2])))
-        elif tag == "delete":
-            ops.append(("delete", "".join(ao[i1:i2])))
-        elif tag == "insert":
-            ops.append(("insert", "".join(bo[j1:j2])))
-        else:
-            A, B = "".join(ao[i1:i2]), "".join(bo[j1:j2])
-            if not A:
-                ops.append(("insert", B))
-            elif not B:
-                ops.append(("delete", A))
-            elif difflib.SequenceMatcher(None, A, B, autojunk=False).ratio() < thr:
-                ops.append(("delete", A)); ops.append(("insert", B))
-            else:
-                ops.extend(_char_ops(A, B))
-    ops = _merge_ops(ops)
-    if len(ops) > max_ops:
-        return [("delete", old), ("insert", new)]
-    return ops
-
-
-def md_diff_text(o, v, kind):
-    """Markdown 的细粒度差异文本（与 docx 同一套 inline_diff，粒度一致）。"""
-    if not (v and v != o):
-        return o or v
-    if not o:
-        return ("<ins>%s</ins>" if kind == "tracked" else "**%s**") % v
-    if not v:
-        return ("<del>%s</del>" if kind == "tracked" else "~~%s~~") % o
-    dm = ("<del>%s</del>" if kind == "tracked" else "~~%s~~")
-    im = ("<ins>%s</ins>" if kind == "tracked" else "**%s**")
-    parts, prev = [], None
-    for tag, txt in inline_diff(o, v):
-        if prev and prev != tag and tag != "equal" and prev != "equal":
-            parts.append(" ")          # 删除段与插入段之间留一个空格，避免渲染粘连
-        parts.append(txt if tag == "equal" else ((dm % txt) if tag == "delete" else (im % txt)))
-        prev = tag
-    return "".join(parts)
-
+from revision_engine import inline_diff, md_diff_text   # noqa: E402  re-export 供下游
 
 # ---------------------------------------------------------------- 差异台账
 # 文件比对报告：变更内容命中以下词时，提示"涉实质条款、建议复核"
