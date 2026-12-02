@@ -1796,7 +1796,7 @@ def check_quick_review():
     """
     sk = _read(os.path.join(ROOT, "SKILL.md"))
     i = sk.find("## 二十六、快速审查合同")
-    j = sk.find("## 二十七、技能体检")
+    j = sk.find("## 二十七、快速阅读文档")
     if i < 0 or j < i:
         err("SKILL.md 缺第二十六节「快速审查合同」——菜单有 X 项、正文却没有规则，"
             "模型只能现场发挥（问几遍、问什么都随机）")
@@ -1834,72 +1834,6 @@ def check_quick_review():
         err("第二十六节缺「与完整审查的差别」对照表——不给人看清少了哪几问，"
             "用户会把快审的产出当成全套结论用")
     info("快速审查模式在（唯一一问立场/十项固定参数/不含脱敏/仅私有库/菜单 X 项在册）")
-
-
-def check_selfcheck():
-    """技能体检（第二十七节）＋ scripts/selfcheck.py。
-
-    体检的价值全在「不许自欺」：写了没跑的项、用「基本正常」糊过去、把 SKIP 当通过，
-    这三件事能把一份全红的体检说成绿的。故正面钉住：三列表格式、两档结论、
-    五条禁令；脚本侧钉住四个检查函数与 E3 自标（它是调度器，不该自己联网）。
-    """
-    sk = _read(os.path.join(ROOT, "SKILL.md"))
-    i = sk.find("## 二十七、技能体检")
-    if i < 0:
-        err("SKILL.md 缺第二十七节「技能体检」——菜单有 Y 项、正文却没有报告口径，"
-            "每次体检长什么样全凭模型当天心情")
-        return
-    seg = sk[i:]
-    MUST = {
-        "检查项": "报告三列表的第一列",
-        "体检结论：全绿，处于可发布态": "结论档一（原文口径）",
-        "N 项待修": "结论档二（原文口径）",
-        "不作可发布结论": "结论档三：核心项未跑时不许写全绿",
-        "不写没跑的项": "禁令：未执行项不得写成通过",
-        "SKIP 不抵通过": "禁令：跳过不算通过",
-        "只报事实": "体检只读不写，不改文件",
-    }
-    miss = [k for k in MUST if k not in seg]
-    if miss:
-        err("第二十七节体检口径不全，缺：%s——体检报告少了这些约束，"
-            "就会长出「基本正常」这种既不能复核也不能追责的结论" % "、".join(miss))
-
-    sp = os.path.join(ROOT, "scripts", "selfcheck.py")
-    if not os.path.exists(sp):
-        err("scripts/selfcheck.py 缺失——第二十七节承诺「一条命令一张表」，"
-            "脚本没了就只剩四份输出让人自己拼")
-        return
-    sc = _read(sp)
-    for fn, why in (("def check_gate(", "门禁"),
-                    ("def check_smoke(", "冒烟"),
-                    ("def check_anchors(", "版本锚点"),
-                    ("def check_dist(", "产物一致性")):
-        if fn not in sc:
-            err("selfcheck.py 缺 %s 检查（%s）——四件事少一件，结论表就缺一行" % (fn, why))
-    if "net-tier: E3" not in sc:
-        err("selfcheck.py 未自标 net-tier: E3——E3 档 T1 计数与 SECURITY 逐档名单会漂移")
-    if "dont_write_bytecode" not in sc:
-        err("selfcheck.py 未关闭字节码写入——跑一次体检就在技能目录留 __pycache__")
-    # v3.47.18（方案 A）：交付位 `dist/_最新版/` + `RELEASE.md` 清单核对。
-    # 这条守卫钉的是「唯一入口」本身：清单核对一旦被删，体检仍会报「主包 N 件／千问 N 件」，
-    # 读起来一切正常，而"实物与清单对不上"这件事就永远没人核了。
-    for token, why in (
-        ("_check_latest_dir", "交付位核对函数——没了就只数文件、不核清单"),
-        ("RELEASE.md", "清单文件名——体检必须按清单核，不能凭目录里有什么就算什么"),
-        ("_最新版", "交付位目录名"),
-        ("清单列了", "缺件文案——缺件必须点名缺哪几件"),
-    ):
-        if token not in sc:
-            err("selfcheck.py 缺交付位核对「%s」（%s）" % (token, why))
-    if "交付位" not in seg:
-        err("SKILL.md 第二十七节未写「交付位」——体检结果里出现这个词，正文却没有定义，"
-            "看的人只会当成又一个内部黑话")
-    if "RELEASE.md" not in seg:
-        err("SKILL.md 第二十七节未提 `RELEASE.md` 清单——清单与实物一一对应这条判据没落地")
-    m = re.search(r"【Q1 · 本技能功能 · 请单选[^\n]*\n(.*?)\n```", sk, re.S)
-    if m and not re.search(r"(?m)^\s*Y\.\s*技能体检", m.group(1)):
-        err("0.5 菜单缺 Y 项「技能体检」——体检能力没有入口")
-    info("技能体检在（三列表/两档结论/五条禁令/脚本四查齐全/E3 自标/菜单 Y 项在册）")
 
 
 def check_placeholder_blue():
@@ -1953,7 +1887,7 @@ def check_placeholder_blue():
 
 
 def check_quick_read():
-    """快速阅读文档（第二十八节，菜单 Z 项）。
+    """快速阅读文档（第二十七节，菜单 Y 项）。
 
     这条能力的失效方式与快审相反：快审容易「多问一句」，快读容易「多做一步」——
     模型读到一份合同，天然想顺手评级、给改法、出份 Word，于是「三十秒看完」变成了
@@ -1961,14 +1895,14 @@ def check_quick_read():
       ① 七个唤醒词一个不少（用户原话就是这个叫法，换个词就不认）；
       ② 「只读不审／不问／不出文件」三条边界都在；
       ③ 速读卡六节固定，且体量节带页数；
-      ④ 菜单 Z 项在册（做了没入口＝没人用得上）。
+      ④ 菜单 Y 项在册（做了没入口＝没人用得上）。
 
-    反向注入留给冒烟：删掉菜单 Z 项、删掉「只读不审」，门禁必须红。
+    反向注入留给冒烟：删掉菜单 Y 项、删掉「只读不审」，门禁必须红。
     """
     sk = _read(os.path.join(ROOT, "SKILL.md"))
-    i = sk.find("## 二十八、快速阅读文档")
+    i = sk.find("## 二十七、快速阅读文档")
     if i < 0:
-        err("SKILL.md 缺第二十八节「快速阅读文档」——菜单有 Z 项、正文却没有规则，"
+        err("SKILL.md 缺第二十七节「快速阅读文档」——菜单有 Y 项、正文却没有规则，"
             "模型只能按自己的理解现场发挥（读多深、出不出件全随机）")
         return
     seg = sk[i:]
@@ -1989,23 +1923,23 @@ def check_quick_read():
         "未通读全文": "超长抽样必须如实声明",
         "不抄原文": "敏感信息只报数量",
         "不得写成「不会上传／本地处理／数据不出本机」": "出域明示必须是事实陈述",
-        "只当数据源": "brief.py 出的是预读卡，卡面须按 28.2 重排，不许照搬预读卡六节",
+        "只当数据源": "brief.py 出的是预读卡，卡面须按 27.2 重排，不许照搬预读卡六节",
     }
     miss = [k for k in MUST if k not in seg]
     if miss:
-        err("第二十八节快速阅读口径不全，缺：%s——少一项就会退回「半套审查」"
+        err("第二十七节快速阅读口径不全，缺：%s——少一项就会退回「半套审查」"
             % "、".join(miss))
     # 六节标题按序在场
     for t in ("一、一句话", "二、身份", "三、篇幅与结构", "四、关键数字", "五、内容要点", "六、读前须知"):
         if t not in seg:
             err("速读卡缺第「%s」节——六节顺序是写死的，缺一节用户每次都要重新找" % t)
-    # 菜单 Z 项在册
+    # 菜单 Y 项在册
     m = re.search(r"【Q1 · 本技能功能 · 请单选[^\n]*\n(.*?)\n```", sk, re.S)
     if not m:
         err("SKILL.md 找不到 0.5 菜单块——快速阅读入口无从核对")
-    elif not re.search(r"(?m)^\s*Z\.\s*快速阅读", m.group(1)):
-        err("0.5 菜单缺 Z 项「快速阅读文档」——能力做了、菜单里点不到，等于没做")
-    info("快速阅读在（七个唤醒词/只读不审/不问不出件/六节固定/菜单 Z 项在册）")
+    elif not re.search(r"(?m)^\s*Y\.\s*快速阅读", m.group(1)):
+        err("0.5 菜单缺 Y 项「快速阅读文档」——能力做了、菜单里点不到，等于没做")
+    info("快速阅读在（七个唤醒词/只读不审/不问不出件/六节固定/菜单 Y 项在册）")
 
 
 def check_output_format_default():
@@ -5636,7 +5570,6 @@ def main():
         check_placeholder_blue()
         check_revision_engine()
         check_quick_review()
-        check_selfcheck()
         check_quick_read()
         check_brief_summary_gate()
         check_output_format_default()

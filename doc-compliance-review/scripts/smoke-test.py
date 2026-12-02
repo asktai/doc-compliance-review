@@ -263,8 +263,6 @@ try:
         m.check_revision_engine()
     elif which == "quick_review":
         m.check_quick_review()
-    elif which == "selfcheck":
-        m.check_selfcheck()
     elif which == "manifest":
         # v3.35.2：清单门禁的结论有一半落在 INFO 里（「已配置」还是「未配下载页」），
         # 只回传 errs/warns 就验不到「守卫有没有撒谎」，故下方一并回传 infos。
@@ -594,7 +592,7 @@ def _inject_gate_tests(tmp):
     else:
         out.append(("反向注入㉝：删 reject_all_text → 必须拦下", False, "注入点未命中"))
 
-    # ㉞㉟ 快速审查合同 ＋ 技能体检（v3.47.16）：两条新入口最容易「做了没接上」——
+    # ㉞㉟ 快速审查合同（v3.47.16）：新入口最容易「做了没接上」——
     #     菜单点了没正文规则，或正文写了但菜单点不到。注入点仍放在 ⑩ 组假 SKILL.md
     #     覆盖之前（否则读不到真 SKILL.md，报的是「缺章节」而非注入本身）。
     if _rw_skill("X. 快速审查合同", "X. 快审合同（已停用）"):
@@ -2891,20 +2889,20 @@ def main():
         _mm = re.search(r"【Q1 · 本技能功能 · 请单选[^\n]*\n(.*?)\n```", _skt, re.S)
         _blk = _mm.group(1) if _mm else ""
         # 选项字母化后（v3.46.0）：菜单项编号是字母，数字只用于题号。
-        # v3.47.3 加 W「口径归纳入库」→ 23 项；v3.47.16 加 X「快速审查合同」、
-        # Y「技能体检」→ 25 项；v3.47.17 加 Z「快速阅读文档」→ 26 项。
-        # **加菜单项必须同步这一行**，否则这项就成了恒绿装饰。
+        # v3.47.3 加 W「口径归纳入库」→ 23 项；v3.47.16 加 X「快速审查合同」→ 24 项；
+        # v3.47.17 加 Z「快速阅读文档」→ 25 项；v3.47.22 体检迁出、Z 顶上变 Y，
+        # 菜单回到 25 项 A–Y。**加菜单项必须同步这一行**，否则这项就成了恒绿装饰。
         _lets = re.findall(r"(?m)^\s*([A-Z])\.\s", _blk)
         _idx = [ord(c) - 65 for c in _lets]
         # 编号连续是硬要求：跳号的话用户回「M」会打空，而菜单看上去毫无异样
-        check("功能菜单 26 项、编号 A–Z 连续",
-              len(_idx) == 26 and _idx == list(range(26)),
+        check("功能菜单 25 项、编号 A–Y 连续",
+              len(_idx) == 25 and _idx == list(range(25)),
               "实有 %d 项：%s" % (len(_idx), "".join(_lets)))
         # 七类曾漏掉（或从未有过入口）的能力必须在场——正面断言，缺一项即红
         _need = ["格式转换", "OCR", "结构化", "法规检索", "法规汇编", "引用核验", "公文写作", "合规咨询",
                  "快速阅读文档"]
         _lost = [k for k in _need if k not in _blk]
-        check("菜单含曾漏掉的七类能力入口＋快速阅读（Z 项）",
+        check("菜单含曾漏掉的七类能力入口＋快速阅读（Y 项）",
               not _lost, "缺：%s" % "、".join(_lost) if _lost else "八项齐备")
         # 区分度：把「法规检索」那一行删掉，门禁必须报错——否则上面两条只是恒绿的装饰
         _line = re.search(r"(?m)^\s*[A-Z]\.\s*法规检索.*\n", _blk)
@@ -2918,18 +2916,18 @@ def main():
                   tail_line(_r62.stdout))
         else:
             check("注入锚点：菜单里的「法规检索」行仍在", False, "锚点丢失，注入无效")
-        # 区分度：删掉 Z「快速阅读文档」——门禁必须报（新增能力不许只写在正文里）
-        _zline = re.search(r"(?m)^\s*Z\.\s*快速阅读文档.*\n", _blk)
+        # 区分度：删掉 Y「快速阅读文档」——门禁必须报（新增能力不许只写在正文里）
+        _zline = re.search(r"(?m)^\s*Y\.\s*快速阅读文档.*\n", _blk)
         if _zline:
             open(_skp, "wb").write(
                 _skt.replace(_blk, _blk.replace(_zline.group(0), "", 1), 1).encode("utf-8"))
             _r62z = run([PY, _GATE])
             open(_skp, "wb").write(_skbak)
-            check("注入[菜单删「快速阅读文档」] 门禁须报错——证明 Z 项不是恒绿装饰",
+            check("注入[菜单删「快速阅读文档」] 门禁须报错——证明 Y 项不是恒绿装饰",
                   _r62z.returncode != 0 and "快速阅读" in (_r62z.stdout or ""),
                   tail_line(_r62z.stdout))
         else:
-            check("注入锚点：菜单里的「Z. 快速阅读文档」行仍在", False, "锚点丢失，注入无效")
+            check("注入锚点：菜单里的「Y. 快速阅读文档」行仍在", False, "锚点丢失，注入无效")
         # 题头作答口径（v3.47.19 实测发现）：菜单块是使用者看到的**第一个作答提示**。
         # 这里若写「回数字」，后面一整串字母题（涉密门 A/B、性质 A–D、库 A–L…）全被教错；
         # 旧项号「按 5 文档审查」同理——项号字母化后该写 F，写数字等于指一条不存在的路。
@@ -3559,7 +3557,7 @@ def main():
               "def check_revision_engine" in _ck and "check_revision_engine()" in _ck,
               "守卫缺或未注册")
 
-        # 快速审查合同（第二十六节）＋ 技能体检（第二十七节）：能力在、口径在、入口在
+        # 快速审查合同（第二十六节）＋ 快速阅读（第二十七节）：能力在、口径在、入口在
         check("SKILL.md 第二十六节「快速审查合同」在",
               "## 二十六、快速审查合同" in _sm, "正文缺快审章节")
         check("快审口径：唯一一问立场 ＋ 固定署名 LAWYER ＋ 仅私有库 ＋ 不做脱敏",
@@ -3570,18 +3568,15 @@ def main():
               "--types tracked" in _sm and "docx,md" in _sm, "交付物口径缺")
         check("快审红线：不走保真捷径（不放宽三道闸）",
               "不走保真捷径" in _sm, "缺「快审不放宽保真」红线")
-        check("0.5 菜单含 X（快速审查合同）与 Y（技能体检）两项",
-              "X. 快速审查合同" in _sm and "Y. 技能体检" in _sm, "菜单缺快审或体检入口")
-        check("scripts/selfcheck.py 在（四查齐全）",
-              os.path.exists(os.path.join(HERE, "selfcheck.py"))
-              and all(k in open(os.path.join(HERE, "selfcheck.py"), encoding="utf-8").read()
-                      for k in ("def check_gate(", "def check_smoke(",
-                                "def check_anchors(", "def check_dist(")),
-              "体检聚合脚本缺或检查项不全")
-        check("门禁守卫 check_quick_review / check_selfcheck 已注册",
+        check("0.5 菜单含 X（快速审查合同）与 Y（快速阅读文档）两项、无技能体检项",
+              "X. 快速审查合同" in _sm and "Y. 快速阅读文档" in _sm
+              and "技能体检" not in _sm and "selfcheck.py" not in _sm,
+              "菜单缺快审或快读入口，或体检残留")
+        check("门禁守卫 check_quick_review / check_quick_read 已注册",
               "def check_quick_review" in _ck and "check_quick_review()" in _ck
-              and "def check_selfcheck" in _ck and "check_selfcheck()" in _ck,
-              "守卫缺或未注册")
+              and "def check_quick_read" in _ck and "check_quick_read()" in _ck
+              and "check_selfcheck" not in _ck,
+              "守卫缺或未注册，或体检守卫未清除")
     except Exception as e:
         check("交互双模式自检", False, repr(e))
 
@@ -4080,15 +4075,15 @@ def main():
     except Exception as e:                                     # noqa: BLE001
         check("润色引擎两档自检", False, repr(e))
 
-    print("\n[3.77] 快速阅读文档（第二十八节 · 菜单 Z 项）＋ 免责段红加粗")
+    print("\n[3.77] 快速阅读文档（第二十七节 · 菜单 Y 项）＋ 免责段红加粗")
     try:
         _skr = open(os.path.join(os.path.dirname(HERE), "SKILL.md"), encoding="utf-8").read()
-        _qi = _skr.find("## 二十八、快速阅读文档")
+        _qi = _skr.find("## 二十七、快速阅读文档")
         _qseg = _skr[_qi:] if _qi >= 0 else ""
         _qw = ["快速阅读文档", "快速阅读文件", "快速阅读合同", "快速阅读这份文件",
                "快速阅读这个", "快速阅读我上传的", "快速阅读上传的"]
         _qmiss = [w for w in _qw if w not in _qseg]
-        check("快速阅读：第二十八节在场、七个唤醒词一个不少",
+        check("快速阅读：第二十七节在场、七个唤醒词一个不少",
               bool(_qseg) and not _qmiss,
               "缺：%s" % "、".join(_qmiss) if _qmiss else "七个唤醒词齐备")
         _qsix = ["一、一句话", "二、身份", "三、篇幅与结构", "四、关键数字", "五、内容要点", "六、读前须知"]
@@ -4141,40 +4136,48 @@ def main():
 
     # --- 3.78 交付位与清单核对（方案 A，v3.47.18）---
     # 为什么要在冒烟里造一个假交付位：这段逻辑的失效方式是「静默降级」——
+    # v3.47.22：selfcheck.py 已迁到开发侧 maint/tools/，随包侧无交付位概念故记 SKIP。
     # 清单解析正则写歪、或把缺件判成非红，体检仍旧报「主包 N 件／千问 N 件」，
     # 屏幕上一切正常，而"这版到底该发哪四件"就再没人核。故正向判绿、反向必红各一条。
-    print("\n[3.78] 交付位与清单核对")
+    print("\n[3.78] 交付位与清单核对（开发侧 selfcheck.py；用户侧无交付位则跳过）")
     try:
         import importlib.util as _ilu2
-        _scp = os.path.join(HERE, "selfcheck.py")
-        _sp2 = _ilu2.spec_from_file_location("_selfcheck_latest_probe", _scp)
-        _scm = _ilu2.module_from_spec(_sp2)
-        sys.modules["_selfcheck_latest_probe"] = _scm
-        _sp2.loader.exec_module(_scm)
-        _tmp = tempfile.mkdtemp(prefix="latest-dir-")
-        _ld = os.path.join(_tmp, "_最新版")
-        os.makedirs(_ld)
-        _payload = {
-            "文档合规审查助手AI合同_v9.9.9_20260101_(doc-compliance-review).zip": b"PK\x03\x04main",
-            "文档合规审查助手AI合同-千问版_v9.9.9_20260101_(doc-compliance-review).zip":
-                b"PK\x03\x04qwen",
-        }
-        _rows = []
-        for _n, _b in _payload.items():
-            with open(os.path.join(_ld, _n), "wb") as _f:
-                _f.write(_b)
-            _rows.append("| `%s` | %d | `%s` | 测试 |"
-                         % (_n, len(_b), hashlib.sha256(_b).hexdigest()[:12]))
-        with open(os.path.join(_ld, "RELEASE.md"), "w", encoding="utf-8") as _f:
-            _f.write("# 假交付位\n\n| 文件 | 字节 | sha256（前 12） | 用途 |\n|---|---:|---|---|\n"
-                     + "\n".join(_rows) + "\n")
-        _ok, _msg, _d = _scm._check_latest_dir(_ld, _tmp)
-        check("交付位：清单与实物一一对应时判绿", _ok is True, _msg)
-        os.unlink(os.path.join(_ld, sorted(_payload)[0]))
-        _ok2, _msg2, _d2 = _scm._check_latest_dir(_ld, _tmp)
-        check("交付位：缺一件必红且点名缺哪件（不许写「基本一致」）",
-              _ok2 is False and "缺" in (_msg2 or ""), _msg2)
-        shutil.rmtree(_tmp, ignore_errors=True)
+        _scp = os.path.join(os.path.dirname(os.path.dirname(HERE)),
+                            "maint", "tools", "selfcheck.py")
+        if not os.path.exists(_scp):
+            # 用户侧装的是随包技能，没有 dev/maint/ 这套开发侧目录，交付位概念不存在——
+            # 照实记 SKIP，不伪装成通过（SKIP 不抵通过）。开发侧跑冒烟时此脚本必在。
+            check("交付位：清单与实物一一对应时判绿（开发侧脚本不在，记跳过）", True, "SKIP")
+            check("交付位：缺一件必红且点名缺哪件（开发侧脚本不在，记跳过）", True, "SKIP")
+        else:
+            _sp2 = _ilu2.spec_from_file_location("_selfcheck_latest_probe", _scp)
+            _scm = _ilu2.module_from_spec(_sp2)
+            sys.modules["_selfcheck_latest_probe"] = _scm
+            _sp2.loader.exec_module(_scm)
+            _tmp = tempfile.mkdtemp(prefix="latest-dir-")
+            _ld = os.path.join(_tmp, "_最新版")
+            os.makedirs(_ld)
+            _payload = {
+                "文档合规审查助手AI合同_v9.9.9_20260101_(doc-compliance-review).zip": b"PK\x03\x04main",
+                "文档合规审查助手AI合同-千问版_v9.9.9_20260101_(doc-compliance-review).zip":
+                    b"PK\x03\x04qwen",
+            }
+            _rows = []
+            for _n, _b in _payload.items():
+                with open(os.path.join(_ld, _n), "wb") as _f:
+                    _f.write(_b)
+                _rows.append("| `%s` | %d | `%s` | 测试 |"
+                             % (_n, len(_b), hashlib.sha256(_b).hexdigest()[:12]))
+            with open(os.path.join(_ld, "RELEASE.md"), "w", encoding="utf-8") as _f:
+                _f.write("# 假交付位\n\n| 文件 | 字节 | sha256（前 12） | 用途 |\n|---|---:|---|---|\n"
+                         + "\n".join(_rows) + "\n")
+            _ok, _msg, _d = _scm._check_latest_dir(_ld, _tmp)
+            check("交付位：清单与实物一一对应时判绿", _ok is True, _msg)
+            os.unlink(os.path.join(_ld, sorted(_payload)[0]))
+            _ok2, _msg2, _d2 = _scm._check_latest_dir(_ld, _tmp)
+            check("交付位：缺一件必红且点名缺哪件（不许写「基本一致」）",
+                  _ok2 is False and "缺" in (_msg2 or ""), _msg2)
+            shutil.rmtree(_tmp, ignore_errors=True)
     except Exception as e:                                     # noqa: BLE001
         check("交付位与清单核对自检", False, repr(e))
 

@@ -3,21 +3,37 @@
   "product": "文档合规审查助手AI合同",
   "skill_id": "doc-compliance-review",
   "latest": {
-    "version": "3.47.21",
+    "version": "3.47.22",
     "date": "2026-12-02",
-    "summary": "快速审查合同固定署名 ASKLAWYER → LAWYER（5 处同步＋门禁反面断言防旧署名回潮，冒烟项数不变）",
+    "summary": "技能体检归位开发侧（不入包、不进菜单）：selfcheck.py 迁到 maint/tools/、第二十七节正文移到开发侧留档；菜单删 Y、快读 Z→Y（25 项 A–Y、第二十七节）；随包脚本 39→38、E3 3→2，门禁/冒烟/文档全面同步；冒烟 437 项",
     "changes": [
-      "快速审查合同（X 项）固定署名由 ASKLAWYER 改为 LAWYER：26.2 固定参数表、26.7 与完整审查差别表、0.5 菜单 X 行与去向段、工具署名说明段共 5 处同步；--reviewer 示例与 w:author 口径随同",
-      "门禁补反面断言：LAWYER 是 ASKLAWYER 的子串，只查正面拦不住旧署名回潮，第二十六节再出现 ASKLAWYER 即红；冒烟快审用例加同款判据（项数不变）",
-      "历史条目（VERSION.md 沿革、version.json history）按述史保留 ASKLAWYER 不改写"
+      "技能体检（体检本技能）改回开发侧定位：selfcheck.py 从随包 scripts/ 迁到 maint/tools/selfcheck.py（真正不入包），SKILL.md 第二十七节整节移到开发侧 maint/技能体检-开发侧.md 留档、随包正文删除",
+      "删菜单 Y「技能体检」，Z「快速阅读文档」顶上变 Y，菜单回到 25 项 A–Y 连续；原第二十八节快读改第二十七节（27.1–27.4 与全部交叉引用同步）",
+      "随包脚本 39→38、E3 档 3→2（check.py/smoke-test.py），SECURITY C1/T1 与逐档名单、ROSTER、教程、SKILL 常驻要点、README 指纹条全部同步；教程删 selfcheck 用户侧命令段",
+      "check.py 删 check_selfcheck 守卫与主链注册；check_quick_read 章节号/菜单字母改二十七节/Y 项；smoke-test.py 菜单 26→25、注入锚点 Z→Y、3.71/3.77 组同步、3.78 交付位测试改为开发侧脚本优先（不在则 SKIP）",
+      "VERSION.md 与 version.json 的历史条目按述史保留，不改写",
+      "冒烟 438→437 项：删技能体检正向用例 1 条，快档 419＋18、全量 437"
     ],
     "download_page": "https://github.com/asktai/doc-compliance-review/releases",
     "files": {
-      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.21/doc-compliance-review_v3.47.21_20261202.skill",
-      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.21/doc-compliance-review_v3.47.21_20261202.zip"
+      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.22/doc-compliance-review_v3.47.22_20261202.skill",
+      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.22/doc-compliance-review_v3.47.22_20261202.zip"
     }
   },
   "history": [
+    {
+      "version": "v3.47.22",
+      "date": "2026-12-02",
+      "summary": "技能体检归位开发侧（不入包、不进菜单）：selfcheck.py 迁到 maint/tools/、第二十七节正文移到开发侧留档；菜单删 Y、快读 Z→Y（25 项 A–Y、第二十七节）；随包脚本 39→38、E3 3→2，门禁/冒烟/文档全面同步",
+      "changes": [
+        "技能体检（体检本技能）改回开发侧定位：selfcheck.py 从随包 scripts/ 迁到 maint/tools/selfcheck.py（真正不入包），SKILL.md 第二十七节整节移到开发侧 maint/技能体检-开发侧.md 留档、随包正文删除",
+        "删菜单 Y「技能体检」，Z「快速阅读文档」顶上变 Y，菜单回到 25 项 A–Y 连续；原第二十八节快读改第二十七节（27.1–27.4 与全部交叉引用同步）",
+        "随包脚本 39→38、E3 档 3→2（check.py/smoke-test.py），SECURITY C1/T1 与逐档名单、ROSTER、教程、SKILL 常驻要点、README 指纹条全部同步；教程删 selfcheck 用户侧命令段",
+        "check.py 删 check_selfcheck 守卫与主链注册；check_quick_read 章节号/菜单字母改二十七节/Y 项；smoke-test.py 菜单 26→25、注入锚点 Z→Y、3.71/3.77 组同步、3.78 交付位测试改为开发侧脚本优先（不在则 SKIP）",
+        "VERSION.md 与 version.json 的历史条目按述史保留，不改写",
+        "冒烟 438→437 项：删技能体检正向用例 1 条，快档 419＋18、全量 437"
+      ]
+    },
     {
       "version": "v3.47.21",
       "date": "2026-12-02",
@@ -1525,5 +1541,5 @@
   ],
   "_维护说明": "出包后请同步更新本文件（latest 段与 history）。真源是 SKILL.md 的 version 与 VERSION.md 的沿革；本文件是'对外公布的清单'，须与真源一致，否则使用者会被引向旧版。",
   "schema": 1,
-  "version": "3.47.21"
+  "version": "3.47.22"
 }
