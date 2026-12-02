@@ -261,6 +261,10 @@ try:
         m.check_notice_red()
     elif which == "revision_engine":
         m.check_revision_engine()
+    elif which == "quick_review":
+        m.check_quick_review()
+    elif which == "selfcheck":
+        m.check_selfcheck()
     elif which == "manifest":
         # v3.35.2：清单门禁的结论有一半落在 INFO 里（「已配置」还是「未配下载页」），
         # 只回传 errs/warns 就验不到「守卫有没有撒谎」，故下方一并回传 infos。
@@ -589,6 +593,27 @@ def _inject_gate_tests(tmp):
                 "def reject_all_text(")
     else:
         out.append(("反向注入㉝：删 reject_all_text → 必须拦下", False, "注入点未命中"))
+
+    # ㉞㉟ 快速审查合同 ＋ 技能体检（v3.47.16）：两条新入口最容易「做了没接上」——
+    #     菜单点了没正文规则，或正文写了但菜单点不到。注入点仍放在 ⑩ 组假 SKILL.md
+    #     覆盖之前（否则读不到真 SKILL.md，报的是「缺章节」而非注入本身）。
+    if _rw_skill("X. 快速审查合同", "X. 快审合同（已停用）"):
+        bad, errs, _ = run_gate("quick_review")
+        hit = any("菜单缺 X 项" in m for m in errs)
+        case("反向注入㉞：删菜单 X 项 → 快速审查守卫必须拦下",
+             hit, "已报菜单缺 X 项", "未报；" + (bad or "errs=%s" % errs))
+        _rw_skill("X. 快审合同（已停用）", "X. 快速审查合同")
+    else:
+        out.append(("反向注入㉞：删菜单 X 项 → 必须拦下", False, "注入点未命中"))
+
+    if _rw_skill("不走保真捷径", "可放宽保真（快审不必走三道闸）"):
+        bad, errs, _ = run_gate("quick_review")
+        hit = any("不走保真捷径" in m for m in errs)
+        case("反向注入㉟：把「快审不放宽保真」改成可放宽 → 守卫必须拦下",
+             hit, "已报不走保真捷径缺失", "未报；" + (bad or "errs=%s" % errs))
+        _rw_skill("可放宽保真（快审不必走三道闸）", "不走保真捷径")
+    else:
+        out.append(("反向注入㉟：改「不走保真捷径」→ 必须拦下", False, "注入点未命中"))
 
     # ⑩–⑬ 格式缺省（v3.25.7）：代码默认只出 WORD 是有意的，但必须是**明示的缺省**，
     #    不能是静默的。守卫一旦失效，症状不是报错而是"用户拿到一份 WORD 还以为只有这一种"。
@@ -2866,12 +2891,13 @@ def main():
         _mm = re.search(r"【Q1 · 本技能功能 · 请单选[^\n]*\n(.*?)\n```", _skt, re.S)
         _blk = _mm.group(1) if _mm else ""
         # 选项字母化后（v3.46.0）：菜单项编号是字母，数字只用于题号。
-        # v3.47.3 加 W 项「口径归纳入库」→ A–W 共 23 项。
+        # v3.47.3 加 W「口径归纳入库」→ 23 项；v3.47.16 加 X「快速审查合同」、
+        # Y「技能体检」→ 25 项。**加菜单项必须同步这一行**，否则这项就成了恒绿装饰。
         _lets = re.findall(r"(?m)^\s*([A-Z])\.\s", _blk)
         _idx = [ord(c) - 65 for c in _lets]
         # 编号连续是硬要求：跳号的话用户回「M」会打空，而菜单看上去毫无异样
-        check("功能菜单 23 项、编号 A–W 连续",
-              len(_idx) == 23 and _idx == list(range(23)),
+        check("功能菜单 25 项、编号 A–Y 连续",
+              len(_idx) == 25 and _idx == list(range(25)),
               "实有 %d 项：%s" % (len(_idx), "".join(_lets)))
         # 七类曾漏掉（或从未有过入口）的能力必须在场——正面断言，缺一项即红
         _need = ["格式转换", "OCR", "结构化", "法规检索", "法规汇编", "引用核验", "公文写作", "合规咨询"]
@@ -3493,6 +3519,29 @@ def main():
               "审计闸挂点缺项")
         check("门禁守卫 check_revision_engine 已注册",
               "def check_revision_engine" in _ck and "check_revision_engine()" in _ck,
+              "守卫缺或未注册")
+
+        # 快速审查合同（第二十六节）＋ 技能体检（第二十七节）：能力在、口径在、入口在
+        check("SKILL.md 第二十六节「快速审查合同」在",
+              "## 二十六、快速审查合同" in _sm, "正文缺快审章节")
+        check("快审口径：唯一一问立场 ＋ 固定署名 ASKLAWYER ＋ 仅私有库 ＋ 不做脱敏",
+              all(k in _sm for k in ("唯一一问", "ASKLAWYER", "仅私有库", "不做脱敏")),
+              "快审固定参数缺项——缺一项就会退化成「问得更少的完整审查」")
+        check("快审交付物固定 修订版＋MD（--types tracked --formats docx,md）",
+              "--types tracked" in _sm and "docx,md" in _sm, "交付物口径缺")
+        check("快审红线：不走保真捷径（不放宽三道闸）",
+              "不走保真捷径" in _sm, "缺「快审不放宽保真」红线")
+        check("0.5 菜单含 X（快速审查合同）与 Y（技能体检）两项",
+              "X. 快速审查合同" in _sm and "Y. 技能体检" in _sm, "菜单缺快审或体检入口")
+        check("scripts/selfcheck.py 在（四查齐全）",
+              os.path.exists(os.path.join(HERE, "selfcheck.py"))
+              and all(k in open(os.path.join(HERE, "selfcheck.py"), encoding="utf-8").read()
+                      for k in ("def check_gate(", "def check_smoke(",
+                                "def check_anchors(", "def check_dist(")),
+              "体检聚合脚本缺或检查项不全")
+        check("门禁守卫 check_quick_review / check_selfcheck 已注册",
+              "def check_quick_review" in _ck and "check_quick_review()" in _ck
+              and "def check_selfcheck" in _ck and "check_selfcheck()" in _ck,
               "守卫缺或未注册")
     except Exception as e:
         check("交互双模式自检", False, repr(e))

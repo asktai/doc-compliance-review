@@ -3,23 +3,46 @@
   "product": "文档合规审查助手AI合同",
   "skill_id": "doc-compliance-review",
   "latest": {
-    "version": "3.47.15",
+    "version": "3.47.16",
     "date": "2026-12-02",
-    "summary": "保真修订引擎（第37号引擎）落成：归集细粒度diff＋原稿级修订注入＋保真审计为单一真源；spec.original/revised 逐字照录硬规定（禁混入审查元语），元语混入/原文被改写一律硬阻断不出件（退码2）并逐处定位；出件前修订结构自检（拒绝全部修订重建文本须逐字等于注入前原稿段落）",
+    "summary": "快速审查合同模式（菜单 X 项，第二十六节）只问立场、其余全固定（中性尺度/ASKLAWYER/Word 原稿修订版＋MD/仅私有库/联网查法条），跳涉密门但明示「允许出域、不用于训练、不做脱敏」；技能体检模式（菜单 Y 项，第二十七节）＋ selfcheck.py 出一张「检查项｜入口｜结果」结论表；脚本数 38→39、E3 2→3",
     "changes": [
-      "新建 scripts/revision-engine.py：细粒度 diff（句读对齐＋字符级细分，自 doc-ir 迁入）、原稿级修订注入全套（_rev_*，自 make-docx 迁入）、保真审计（元语混入/恒等校验/修订结构自检）——保真机制从此单一真源",
-      "doc-ir.py / make-docx.py 改为引用引擎并 re-export（format-engine 经 doc_ir 引用不变），算法逐字未动、行为不变",
-      "新增保真审计三件：meta_leak_violations（spec.original/revised 禁混入「优先级/柔性话术/评级/风险描述/修改建议/法律依据」等审查元语）、ops_identity_ok（equal+del==原文、equal+ins==改后 的数学恒等）、verify_trackchanges（出件前重建「拒绝全部修订」文本须逐字等于注入前原稿段落）",
-      "硬阻断：修订/红线类产出前审计 spec，元语混入或恒等破缺 → 终端逐处定位报错、退码 2、不出件——使用者截图的「未改动内容整段删除重写」从此带病不出",
-      "SKILL.md 固化 spec 逐字照录口径：original 逐字照录原稿、revised 只写改后条款文本、未改动句子不得改写"
+      "SKILL.md 新增第二十六节「快速审查合同」：唯一一问立场（A 甲方/B 乙方/C 中立/D 其他称谓，读全文前先问，除此外不得再发问）；固定参数表写死中性尺度、ASKLAWYER 署名、Word 原稿修订版＋MD、仅私有库、联网查法条、允许出域不许训练、不做脱敏",
+      "SKILL.md 26.3 出域口径：跳涉密门但一行明示并写进红字提示段，必须是事实陈述，禁写「不会上传/本地处理」等虚假安全陈述",
+      "SKILL.md 26.4/26.5：仅装私有库，库空明说命中 N 条并按通用底线继续审、不回头问；法条联网直查须给法名条号原文链接抓取时间，拿不到原文标「未取得原文」降级，联网请求只带法名条号不带合同内容",
+      "SKILL.md 26.8 红线：快审不放宽保真（仍走三道审计闸，不过退码 2）；无 .docx 原稿按 A→D 降级继续出件；元语只进 MD 意见与批注",
+      "SKILL.md 新增第二十七节「技能体检」：三列表＋结论行＋版本锚点与产物两段附注；全绿四条判定；禁止写未跑项、模糊词、SKIP 抵通过、只写「通过」不带数字、体检自动 --sign",
+      "scripts/selfcheck.py 新增（E3）：调度 check.py 与 smoke-test.py，读台账判项数守恒，比对三处版本锚点，扫 dist 算 sha256；--full/--json/--no-smoke；只读不写、不留 __pycache__；无 dist 判空不判红",
+      "菜单新增 X（快速审查合同）与 Y（技能体检）两项，按 21.6 取末位空号；菜单项数 23→25、A–W→A–Y、分组七→八，去向段补两条",
+      "check.py 新增 check_quick_review 与 check_selfcheck 守卫；smoke-test.py 加正向＋反向注入；脚本数 38→39、E3 2→3、ROSTER 与 SECURITY 同步"
     ],
     "download_page": "https://github.com/asktai/doc-compliance-review/releases",
     "files": {
-      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.15/doc-compliance-review_v3.47.15_20261202.skill",
-      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.15/doc-compliance-review_v3.47.15_20261202.zip"
+      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.16/doc-compliance-review_v3.47.16_20261202.skill",
+      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.16/doc-compliance-review_v3.47.16_20261202.zip"
     }
   },
   "history": [
+    {
+      "version": "v3.47.16",
+      "date": "2026-12-02",
+      "summary": "快速审查合同模式（菜单 X 项，第二十六节）只问立场、其余全固定（中性尺度/ASKLAWYER/Word 原稿修订版＋MD/仅私有库/联网查法条），跳涉密门但明示「允许出域、不用于训练、不做脱敏」；技能体检模式（菜单 Y 项，第二十七节）＋ selfcheck.py 出一张「检查项｜入口｜结果」结论表；脚本数 38→39、E3 2→3",
+      "changes": [
+        "SKILL.md 新增第二十六节「快速审查合同」：唯一一问立场（A 甲方/B 乙方/C 中立/D 其他称谓，读全文前先问，除此外不得再发问）；固定参数表写死中性尺度、ASKLAWYER 署名、Word 原稿修订版＋MD、仅私有库、联网查法条、允许出域不许训练、不做脱敏",
+        "SKILL.md 26.3 出域口径：跳涉密门但一行明示并写进红字提示段，必须是事实陈述，禁写「不会上传/本地处理」等虚假安全陈述",
+        "SKILL.md 26.4/26.5：仅装私有库，库空明说命中 N 条并按通用底线继续审、不回头问；法条联网直查须给法名条号原文链接抓取时间，拿不到原文标「未取得原文」降级，联网请求只带法名条号不带合同内容",
+        "SKILL.md 26.8 红线：快审不放宽保真（仍走三道审计闸，不过退码 2）；无 .docx 原稿按 A→D 降级继续出件；元语只进 MD 意见与批注",
+        "SKILL.md 新增第二十七节「技能体检」：三列表＋结论行＋版本锚点与产物两段附注；全绿四条判定；禁止写未跑项、模糊词、SKIP 抵通过、只写「通过」不带数字、体检自动 --sign",
+        "scripts/selfcheck.py 新增（E3）：调度 check.py 与 smoke-test.py，读台账判项数守恒，比对三处版本锚点，扫 dist 算 sha256；--full/--json/--no-smoke；只读不写、不留 __pycache__；无 dist 判空不判红",
+        "菜单新增 X（快速审查合同）与 Y（技能体检）两项，按 21.6 取末位空号；菜单项数 23→25、A–W→A–Y、分组七→八，去向段补两条",
+        "check.py 新增 check_quick_review 与 check_selfcheck 守卫；smoke-test.py 加正向＋反向注入；脚本数 38→39、E3 2→3、ROSTER 与 SECURITY 同步"
+      ],
+      "download_page": "https://github.com/asktai/doc-compliance-review/releases",
+      "files": {
+        "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.16/doc-compliance-review_v3.47.16_20261202.skill",
+        "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.16/doc-compliance-review_v3.47.16_20261202.zip"
+      }
+    },
     {
       "version": "v3.47.15",
       "date": "2026-12-02",
@@ -1445,5 +1468,5 @@
   ],
   "_维护说明": "出包后请同步更新本文件（latest 段与 history）。真源是 SKILL.md 的 version 与 VERSION.md 的沿革；本文件是'对外公布的清单'，须与真源一致，否则使用者会被引向旧版。",
   "schema": 1,
-  "version": "3.47.15"
+  "version": "3.47.16"
 }

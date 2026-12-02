@@ -1760,6 +1760,103 @@ def check_revision_engine():
     info("保真修订引擎在（单一真源/三道审计闸/硬阻断退码2/SKILL 口径/无旧副本）")
 
 
+def check_quick_review():
+    """快速审查合同模式（第二十六节）：「只问立场」不是少做几步，是一套写死的固定参数。
+
+    这条能力最容易被做歪的地方**不是漏功能，而是多问一句**——模型看到「审查合同」，
+    习惯性去问尺度、问交付物、问审查人，于是"快审"退回完整审查，用户白选一次。
+    故守卫正面钉住三件事：① 唯一一问是立场、且在读全文之前；② 十项固定参数一个不缺；
+    ③ 菜单 X 项在册（做了没入口＝没人用得上）。
+
+    反向注入留给冒烟：删掉 X 项、删掉「仅私有库」，门禁必须红（见 smoke-test ㉜㉝）。
+    """
+    sk = _read(os.path.join(ROOT, "SKILL.md"))
+    i = sk.find("## 二十六、快速审查合同")
+    j = sk.find("## 二十七、技能体检")
+    if i < 0 or j < i:
+        err("SKILL.md 缺第二十六节「快速审查合同」——菜单有 X 项、正文却没有规则，"
+            "模型只能现场发挥（问几遍、问什么都随机）")
+        return
+    seg = sk[i:j]
+    MUST = {
+        "唯一一问": "只问立场这一问，其余不问",
+        "先问、再读": "立场在读全文之前发出",
+        "ASKLAWYER": "固定署名（文件名 <审查人> 字段与 w:author）",
+        "仅私有库": "规则只装私有层，通用库与行业库不装配",
+        "不做脱敏": "本模式明确不做脱敏、不出脱敏件",
+        "不用于模型训练": "训练禁令须明示（事实陈述）",
+        "--types tracked": "交付物含 Word 原稿修订版",
+        "docx,md": "交付物固定 docx ＋ md 两件",
+        "不走保真捷径": "快审不放宽保真（三道闸照走）",
+        "唯一允许的重复问": "立场澄清与「不得再发问」的边界写清",
+    }
+    miss = [k for k in MUST if k not in seg]
+    if miss:
+        err("第二十六节快速审查口径不全，缺：%s——这几项是「不问」的代价，"
+            "少一项就退化成「问得更少的完整审查」" % "、".join(miss))
+    # 菜单 X 项在册
+    m = re.search(r"【Q1 · 本技能功能 · 请单选[^\n]*\n(.*?)\n```", sk, re.S)
+    if not m:
+        err("SKILL.md 找不到 0.5 菜单块——快速审查入口无从核对")
+    elif not re.search(r"(?m)^\s*X\.\s*快速审查", m.group(1)):
+        err("0.5 菜单缺 X 项「快速审查合同」——能力做了、菜单里点不到，等于没做")
+    # 与完整审查的差异表须在场（用户要能一眼看清少了什么）
+    if "与完整审查的差别" not in seg:
+        err("第二十六节缺「与完整审查的差别」对照表——不给人看清少了哪几问，"
+            "用户会把快审的产出当成全套结论用")
+    info("快速审查模式在（唯一一问立场/十项固定参数/不含脱敏/仅私有库/菜单 X 项在册）")
+
+
+def check_selfcheck():
+    """技能体检（第二十七节）＋ scripts/selfcheck.py。
+
+    体检的价值全在「不许自欺」：写了没跑的项、用「基本正常」糊过去、把 SKIP 当通过，
+    这三件事能把一份全红的体检说成绿的。故正面钉住：三列表格式、两档结论、
+    五条禁令；脚本侧钉住四个检查函数与 E3 自标（它是调度器，不该自己联网）。
+    """
+    sk = _read(os.path.join(ROOT, "SKILL.md"))
+    i = sk.find("## 二十七、技能体检")
+    if i < 0:
+        err("SKILL.md 缺第二十七节「技能体检」——菜单有 Y 项、正文却没有报告口径，"
+            "每次体检长什么样全凭模型当天心情")
+        return
+    seg = sk[i:]
+    MUST = {
+        "检查项": "报告三列表的第一列",
+        "体检结论：全绿，处于可发布态": "结论档一（原文口径）",
+        "N 项待修": "结论档二（原文口径）",
+        "不作可发布结论": "结论档三：核心项未跑时不许写全绿",
+        "不写没跑的项": "禁令：未执行项不得写成通过",
+        "SKIP 不抵通过": "禁令：跳过不算通过",
+        "只报事实": "体检只读不写，不改文件",
+    }
+    miss = [k for k in MUST if k not in seg]
+    if miss:
+        err("第二十七节体检口径不全，缺：%s——体检报告少了这些约束，"
+            "就会长出「基本正常」这种既不能复核也不能追责的结论" % "、".join(miss))
+
+    sp = os.path.join(ROOT, "scripts", "selfcheck.py")
+    if not os.path.exists(sp):
+        err("scripts/selfcheck.py 缺失——第二十七节承诺「一条命令一张表」，"
+            "脚本没了就只剩四份输出让人自己拼")
+        return
+    sc = _read(sp)
+    for fn, why in (("def check_gate(", "门禁"),
+                    ("def check_smoke(", "冒烟"),
+                    ("def check_anchors(", "版本锚点"),
+                    ("def check_dist(", "产物一致性")):
+        if fn not in sc:
+            err("selfcheck.py 缺 %s 检查（%s）——四件事少一件，结论表就缺一行" % (fn, why))
+    if "net-tier: E3" not in sc:
+        err("selfcheck.py 未自标 net-tier: E3——E3 档 T1 计数与 SECURITY 逐档名单会漂移")
+    if "dont_write_bytecode" not in sc:
+        err("selfcheck.py 未关闭字节码写入——跑一次体检就在技能目录留 __pycache__")
+    m = re.search(r"【Q1 · 本技能功能 · 请单选[^\n]*\n(.*?)\n```", sk, re.S)
+    if m and not re.search(r"(?m)^\s*Y\.\s*技能体检", m.group(1)):
+        err("0.5 菜单缺 Y 项「技能体检」——体检能力没有入口")
+    info("技能体检在（三列表/两档结论/五条禁令/脚本四查齐全/E3 自标/菜单 Y 项在册）")
+
+
 def check_output_format_default():
     """默认交付格式：只出 WORD，不主动加 PDF。
 
@@ -5370,6 +5467,8 @@ def main():
         check_revision_baseline()
         check_notice_red()
         check_revision_engine()
+        check_quick_review()
+        check_selfcheck()
         check_brief_summary_gate()
         check_output_format_default()
         check_reviewer_three_asks()
