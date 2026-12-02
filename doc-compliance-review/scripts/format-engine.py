@@ -1292,9 +1292,20 @@ def _md_fallback(md):
     return "\n".join(out)
 
 
+def _ph_spans(s):
+    """模板占位符 `**{{…}}**` → `<span class="ph">**{{…}}**</span>`（v3.47.20）。
+
+    与 `_risk_spans` 同一时机、同一手法：在转 HTML **之前**塞 raw HTML，markdown 库
+    会原样保留内联标签。只包「已被 mark_placeholder_md 加粗过的占位符」，其余
+    `{{…}}` 不动——docx 侧是直接刷蓝，MD/HTML 侧靠这层 span 补色，两边看起来一致。
+    """
+    return re.sub(r"\*\*(\{\{(?![#/^])[^{}\s][^{}]{0,60}?\}\})\*\*",
+                  r'<span class="ph">**\1**</span>', s)
+
+
 def md_to_html(md_text):
     """Markdown → HTML 正文片段。markdown 库可用则用之，否则降级内置转换器。"""
-    src = _risk_spans(md_text)
+    src = _ph_spans(_risk_spans(md_text))
     if _mdlib is not None:
         try:
             return _mdlib.markdown(src, extensions=_MD_EXT)
@@ -1348,6 +1359,7 @@ del{background:#fdeceb;color:#b0302a}
 .risk{display:inline-block;padding:0 7px;border-radius:10px;color:#fff;font-size:12.5px;
       line-height:1.6;letter-spacing:1px}
 .risk.r3{background:#d8443c}.risk.r2{background:#e3a637}.risk.r1{background:#3e9b6b}
+.ph{color:#0000FF;font-weight:700}
 .foot{margin-top:34px;padding-top:12px;border-top:1px solid var(--line);color:#8b93a6;font-size:12.5px}
 @media print{
   body{background:#fff;font-size:11pt}

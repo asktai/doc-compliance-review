@@ -104,6 +104,7 @@ from docx.shared import RGBColor, Pt, Cm
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import parse_xml, OxmlElement
 from docx.oxml.ns import nsdecls, qn
+from docx.text.run import Run
 from lxml import etree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -645,6 +646,100 @@ def paint_notice_red(doc):
                 continue
         i += 1
     return doc
+
+
+# ---------- v3.47.20：模板占位符统一蓝＋粗 ----------
+# 口径（使用者 2026-12-02 定，写死）：凡**带变量名**的 {{占位符}}——模板版正文、套用前的
+#   骨架、占位符说明表的对照列——在 docx 里一律**蓝色加粗**；正文条款、提示段保持原样。
+#   不染三类：原文空白（＿＿＿）、脱敏中间态（[[NAME-1]]，不随模板外发）、说明句里的
+#   空占位符写法（{{ }}，无变量名）。MD 上不了色，改用 **{{…}}** 兜底；HTML 走 .ph 类上蓝。
+PLACEHOLDER_BLUE = RGBColor(0x00, 0x00, 0xFF)
+_PH_RE = re.compile(r"\{\{(?![#/^])\s*([^{}\s][^{}]{0,60}?)\s*\}\}")
+
+
+def _iter_paras(doc):
+    """段落遍历：正文 ＋ 表格单元格（占位符说明表在表格里，漏了它说明表就上不了色）。"""
+    for p in doc.paragraphs:
+        yield p
+    for tb in getattr(doc, "tables", []) or []:
+        for row in tb.rows:
+            for cell in row.cells:
+                for p in cell.paragraphs:
+                    yield p
+                for inner in cell.tables:
+                    for row2 in inner.rows:
+                        for cell2 in row2.cells:
+                            for p in cell2.paragraphs:
+                                yield p
+
+
+def _split_run_ph(p, r):
+    """把含 {{x}} 的 run 原地拆成「前文／占位符／后文」，只给占位符段上蓝加粗。
+
+    为什么必须拆 run：AI 写进 spec 的正文常是一整句一个 run——「本合同总价为
+    {{合同金额}}，含税」整 run 刷蓝会把「含税」也染蓝，占位符就失去了「这是待填」
+    的区分意义。所以按正则切开，逐段克隆原 run 的格式（字号/字体原样继承），
+    只给命中段换色加粗。
+    """
+    txt = r.text or ""
+    parts, pos, hit = [], 0, False
+    for m in _PH_RE.finditer(txt):
+        if m.start() > pos:
+            parts.append((txt[pos:m.start()], False))
+        parts.append((m.group(0), True))
+        pos, hit = m.end(), True
+    if not hit:
+        return 0
+    if pos < len(txt):
+        parts.append((txt[pos:], False))
+    el = r._element
+    for seg, is_ph in parts:
+        new = copy.deepcopy(el)
+        ts = new.findall(qn("w:t"))
+        if not ts:
+            t = OxmlElement("w:t"); new.append(t); ts = [t]
+        for extra in ts[1:]:
+            new.remove(extra)
+        ts[0].text = seg
+        ts[0].set(qn("xml:space"), "preserve")
+        # 原 run 里的换行/图片不复制到每一段，否则拆开后每段都带一个换行
+        for child in list(new):
+            if child.tag not in (qn("w:rPr"), qn("w:t")):
+                new.remove(child)
+        nr = Run(new, p)
+        if is_ph:
+            nr.font.color.rgb = PLACEHOLDER_BLUE
+            nr.bold = True
+        el.addprevious(new)
+    el.getparent().remove(el)
+    return 1
+
+
+def paint_placeholder_blue(doc):
+    """v3.47.20：把模板占位符 {{…}} 刷成蓝色加粗，正文与提示段不动。
+
+    在 docobj.save 之前调用，**排在 paint_notice_red 之后**：提示段里若嵌了占位符
+    （如「使用须知：{{甲方全称}} 须填全称」），先红后蓝，占位符最终显蓝——
+    红是"这段是提示、要删"，蓝是"这里待填"，两件事不能混成一种颜色。
+    """
+    n = 0
+    for p in _iter_paras(doc):
+        for r in list(p.runs):
+            if "{{" in (r.text or ""):
+                n += _split_run_ph(p, r)
+    return n
+
+
+def mark_placeholder_md(s):
+    """v3.47.20：MD 出件里把 {{…}} 包成 **{{…}}**（Markdown 上不了色，用粗体兜底）。
+
+    已包过的不重复包（`(?<!\\*)` 与 `(?!\\*)` 两道负向断言）；`{{#开关}}`／`{{/开关}}`
+    这类控制语法不包——它们不是给人填的，是模板引擎的取舍标记。
+    """
+    if not s or "{{" not in s:
+        return s
+    return re.sub(r"(?<!\*)\{\{(?![#/^])\s*([^{}\s][^{}]{0,60}?)\s*\}\}(?!\*)",
+                  lambda m: "**%s**" % m.group(0), s)
 
 
 def _attach_note_comment(doc, runs, c):
@@ -1758,6 +1853,7 @@ def main():
             if BRAND_ON:
                 apply_brand_header(docobj)
             paint_notice_red(docobj)   # v3.47.14：非正文提示文字统一红字（正文条款不动）
+            paint_placeholder_blue(docobj)  # v3.47.20：模板占位符蓝＋粗（排在红字之后，蓝压红）
             docobj.save(p); made.append(name); docx_paths.append(p)
             if t in ("tracked", "reportc"):
                 humanize_docx(p)          # 就地重排痕迹时间轴（默认开，--no-humanize 关）
@@ -1769,11 +1865,13 @@ def main():
                          src_kind=CURRENT_SRC_KIND, tier_ledger=dict(TIER_LEDGER))
         if "md" in fmts and t in MD_GEN:
             name = outname(t, "md", tier=TIER_MAP.get(t, ""))
-            open(os.path.join(a.out, name), "w", encoding="utf-8").write(MD_GEN[t](spec, _ctx)); made.append(name)
+            open(os.path.join(a.out, name), "w", encoding="utf-8").write(
+                mark_placeholder_md(MD_GEN[t](spec, _ctx))); made.append(name)
         if "html" in fmts and t in MD_GEN:
             name = outname(t, "html", tier=TIER_MAP.get(t, ""))
             open(os.path.join(a.out, name), "w", encoding="utf-8").write(
-                html_page(t, spec, md_to_html(MD_GEN[t](spec, _ctx)), _ctx, online=a.html_online)); made.append(name)
+                html_page(t, spec, md_to_html(mark_placeholder_md(MD_GEN[t](spec, _ctx))), _ctx,
+                          online=a.html_online)); made.append(name)
         if "excel" in fmts:
             wb = DOC_EXCEL_GEN[t](spec)
             if wb is None:

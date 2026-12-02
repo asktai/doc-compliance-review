@@ -3,23 +3,37 @@
   "product": "文档合规审查助手AI合同",
   "skill_id": "doc-compliance-review",
   "latest": {
-    "version": "3.47.19",
+    "version": "3.47.20",
     "date": "2026-12-02",
-    "summary": "菜单实测纠偏：题头「回数字即可」改「回字母即可」、默认去向「按 5 文档审查」改「按 F 文档审查」、1.6 节同步；门禁补三条作答口径断言，冒烟 432→434 项",
+    "summary": "模板占位符一律蓝＋粗：docx 刷 #0000FF 加粗并按 run 切分（正文不染）、MD 包 **{{…}}**、HTML 用 .ph 上蓝；条件段开关与原文空白不染；红蓝分工写死（红＝提示要删，蓝＝待填）；门禁新增 check_placeholder_blue，冒烟 434→436 项",
     "changes": [
-      "0.5 菜单题头由「回数字即可」改为「回字母即可」——菜单项是 A–Z，回数字会全部打空（全篇其余题头早已是回字母）",
-      "0.5 菜单末行「按 5 文档审查继续」改为「按 F 文档审查继续」——项号早已字母化，旧数字等于指一条不存在的路",
-      "1.6 节「文字版各回一个数字即可」改为「各回一个字母即可」，与 1.0.4 呈现口径一致",
-      "check.py::_check_menu_entries 补三条断言：题头含「回数字」即红／默认行必须写「按 F 文档审查」／块内出现「按 N 文档审查」类旧数字项号即红",
-      "smoke-test.py 3.62 组加一正一反各 1 项（题头口径断言＋改回「回数字」必报），项数 432→434"
+      "模板占位符一律蓝＋粗（docx #0000FF＋加粗）：凡带变量名的 {{…}}——模板版正文、撰写模板／转模板的骨架、占位符说明表对照列——保存前统一刷蓝加粗；正文条款与提示段不动",
+      "必须按 run 切分而非整段刷蓝：「本合同总价为{{合同金额}}，含税」若整段染蓝，「含税」也跟着蓝，占位符就失去「这里待填」的意义；脚本按正则切开 run、逐段克隆原格式",
+      "不染三类：条件段开关 {{#…}}／{{/…}}（引擎取舍标记，不是给人填的）、原文空白 ＿＿＿、脱敏中间态 [[NAME-1]]；说明句里的空写法 {{ }} 也不染",
+      "红蓝分工写死：红＝非正文提示（正式稿要删）、蓝＝待填变量（填实才能用）；paint_placeholder_blue 排在 paint_notice_red 之后，同段并存时占位符显蓝",
+      "MD 兜底 mark_placeholder_md：{{…}} 包成 **{{…}}**（已包过的不重复包）；HTML 由 MD 转换后加 .ph 类（蓝＋粗），三种载体一致",
+      "check.py 新增 check_placeholder_blue（口径 6 条＋实现 6 项＋调用顺序断言）；drafting-guide 与 template-guide 各补一段；冒烟 434→436 项"
     ],
     "download_page": "https://github.com/asktai/doc-compliance-review/releases",
     "files": {
-      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.19/doc-compliance-review_v3.47.19_20261202.skill",
-      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.19/doc-compliance-review_v3.47.19_20261202.zip"
+      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.20/doc-compliance-review_v3.47.20_20261202.skill",
+      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.20/doc-compliance-review_v3.47.20_20261202.zip"
     }
   },
   "history": [
+    {
+      "version": "v3.47.20",
+      "date": "2026-12-02",
+      "summary": "模板占位符一律蓝＋粗：docx 刷 #0000FF 加粗并按 run 切分（正文不染）、MD 包 **{{…}}**、HTML 用 .ph 上蓝；条件段开关与原文空白不染；红蓝分工写死（红＝提示要删，蓝＝待填）；门禁新增 check_placeholder_blue，冒烟 434→436 项",
+      "changes": [
+        "模板占位符一律蓝＋粗（docx #0000FF＋加粗）：凡带变量名的 {{…}}——模板版正文、撰写模板／转模板的骨架、占位符说明表对照列——保存前统一刷蓝加粗；正文条款与提示段不动",
+        "必须按 run 切分而非整段刷蓝：「本合同总价为{{合同金额}}，含税」若整段染蓝，「含税」也跟着蓝，占位符就失去「这里待填」的意义；脚本按正则切开 run、逐段克隆原格式",
+        "不染三类：条件段开关 {{#…}}／{{/…}}（引擎取舍标记，不是给人填的）、原文空白 ＿＿＿、脱敏中间态 [[NAME-1]]；说明句里的空写法 {{ }} 也不染",
+        "红蓝分工写死：红＝非正文提示（正式稿要删）、蓝＝待填变量（填实才能用）；paint_placeholder_blue 排在 paint_notice_red 之后，同段并存时占位符显蓝",
+        "MD 兜底 mark_placeholder_md：{{…}} 包成 **{{…}}**（已包过的不重复包）；HTML 由 MD 转换后加 .ph 类（蓝＋粗），三种载体一致",
+        "check.py 新增 check_placeholder_blue（口径 6 条＋实现 6 项＋调用顺序断言）；drafting-guide 与 template-guide 各补一段；冒烟 434→436 项"
+      ]
+    },
     {
       "version": "v3.47.19",
       "date": "2026-12-02",
@@ -1504,5 +1518,5 @@
   ],
   "_维护说明": "出包后请同步更新本文件（latest 段与 history）。真源是 SKILL.md 的 version 与 VERSION.md 的沿革；本文件是'对外公布的清单'，须与真源一致，否则使用者会被引向旧版。",
   "schema": 1,
-  "version": "3.47.19"
+  "version": "3.47.20"
 }

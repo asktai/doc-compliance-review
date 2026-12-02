@@ -4177,6 +4177,44 @@ def main():
     except Exception as e:                                     # noqa: BLE001
         check("交付位与清单核对自检", False, repr(e))
 
+    print("\n[3.79] 模板占位符蓝＋粗（v3.47.20：{{…}} 上蓝，正文不许被染蓝）")
+    try:
+        import importlib.util as _ilu3
+        _sp3 = _ilu3.spec_from_file_location("_makedocx_ph_probe", os.path.join(HERE, "make-docx.py"))
+        _mkm = _ilu3.module_from_spec(_sp3)
+        sys.modules["_makedocx_ph_probe"] = _mkm
+        _sp3.loader.exec_module(_mkm)
+        from docx import Document as _Doc
+        _d = _Doc()
+        _d.add_paragraph("第一条 价款为{{合同金额}}，含税。")
+        _mkm.paint_placeholder_blue(_d)
+        _runs = _d.paragraphs[0].runs
+        _blue = [r for r in _runs if r.font.color and r.font.color.rgb
+                 and str(r.font.color.rgb) == "0000FF"]
+        check("占位符上蓝加粗：{{合同金额}} 蓝色＋粗",
+              len(_blue) == 1 and _blue[0].bold is True and _blue[0].text == "{{合同金额}}",
+              "蓝 run %d 个：%s" % (len(_blue), [r.text for r in _blue]))
+        # 这条才是真需求：整句一个 run 时若不拆，刷蓝会把「，含税。」一起染色
+        check("按 run 切分：同一句的正文（，含税。）保持原色",
+              any(r.text == "，含税。" and not (r.font.color and r.font.color.rgb) for r in _runs),
+              [(r.text, str(r.font.color.rgb) if r.font.color and r.font.color.rgb else None)
+               for r in _runs])
+        check("条件段开关不当占位符：{{#分期}} 不染，{{分期}} 才染",
+              _mkm._PH_RE.search("{{#分期}}") is None and _mkm._PH_RE.search("{{分期}}") is not None,
+              "开关命中=%s／普通占位符命中=%s"
+              % (bool(_mkm._PH_RE.search("{{#分期}}")), bool(_mkm._PH_RE.search("{{分期}}"))))
+        check("MD 兜底包粗且不重复包：{{x}} → **{{x}}**，已包的不再套",
+              _mkm.mark_placeholder_md("{{甲方全称}}") == "**{{甲方全称}}**"
+              and _mkm.mark_placeholder_md("**{{甲方全称}}**") == "**{{甲方全称}}**",
+              _mkm.mark_placeholder_md("**{{甲方全称}}**"))
+        # 反证留在门禁侧（check_placeholder_blue 的三条口径断言），本组只测行为。
+        # 注：**不要在这里改 SKILL.md 做注入**——本组位于 [3.6x] 段末 rmtree(_MROOT)
+        # 之后，_mr 指向已删目录，open 只会得到 FileNotFoundError（v3.47.20 首版踩过）。
+    except ImportError:
+        check("占位符蓝＋粗（本机缺 python-docx，记跳过）", True, "SKIP")
+    except Exception as e:                                     # noqa: BLE001
+        check("占位符蓝＋粗自检", False, repr(e))
+
     print("\n[3.5] 版本与依赖")
     try:
         v = run([PY, os.path.join(HERE, "version.py")])

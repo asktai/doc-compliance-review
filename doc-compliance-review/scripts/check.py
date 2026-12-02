@@ -1897,6 +1897,56 @@ def check_selfcheck():
     info("技能体检在（三列表/两档结论/五条禁令/脚本四查齐全/E3 自标/菜单 Y 项在册）")
 
 
+def check_placeholder_blue():
+    """模板占位符一律蓝＋粗（v3.47.20）。
+
+    真出过的事：模板版出了件，`{{甲方全称}}` 和正文一个颜色，使用者得逐句读才知道
+    哪里还没填——模板「一眼看出待填点」的价值就没了。故立口径：**带变量名**的
+    `{{…}}` 在 docx 里蓝色（#0000FF）加粗、MD 里包成 `**{{…}}**`、HTML 里 `.ph` 上蓝；
+    `{{#开关}}`／`{{/开关}}` 是引擎取舍标记，不染；原文空白 `＿＿＿`、脱敏中间态
+    `[[NAME-1]]` 不染；**必须按 run 切分**，整段刷蓝会把「含税」这类正文一起染蓝。
+
+    查四件事：① SKILL 口径 token 齐；② make-docx 有实现、挂在保存前、**排在红字之后**；
+    ③ mark_placeholder_md 在（MD 兜底）；④ format-engine 有 `.ph` 类（HTML 补色）。
+    """
+    sk = _read(os.path.join(ROOT, "SKILL.md"))
+    mkp = os.path.join(ROOT, "scripts", "make-docx.py")
+    fep = os.path.join(ROOT, "scripts", "format-engine.py")
+    if not os.path.exists(mkp):
+        err("缺 make-docx.py——占位符蓝字无落地脚本")
+        return
+    mk = _read(mkp)
+    fe = _read(fep) if os.path.exists(fep) else ""
+    for token, why in [
+        ("模板占位符一律蓝＋粗", "蓝字口径标题没了——占位符会退回与正文同色"),
+        ("这类模板控制语法不染", "缺「开关不染」的边界——{{#分期}} 会被当成待填变量染蓝"),
+        ("必须按 run 切分，不能整段刷蓝", "缺 run 切分要求——整段刷蓝会把正文一起染蓝"),
+        ("红＝非正文提示（要删），蓝＝待填变量（要填）", "红/蓝分工没了——两种颜色会互相覆盖"),
+        ("排在红字之后", "缺调用顺序——先蓝后红会把占位符染红"),
+        ("mark_placeholder_md", "MD 兜底没了——Markdown 上不了色，占位符会淹没在正文里"),
+    ]:
+        if token not in sk:
+            err("SKILL.md 占位符蓝字口径缺「%s」（%s）" % (token, why))
+    if "def paint_placeholder_blue(" not in mk:
+        err("make-docx.py 缺 paint_placeholder_blue 函数——蓝字无实现")
+    if "paint_placeholder_blue(docobj)" not in mk:
+        err("make-docx.py 未在保存前调用 paint_placeholder_blue——蓝字不会写进 docx")
+    elif "paint_notice_red(docobj)" in mk:
+        if mk.index("paint_notice_red(docobj)") > mk.index("paint_placeholder_blue(docobj)"):
+            err("调用顺序反了：先蓝后红会把提示段里的占位符刷成红色——红字调用必须在蓝字之前")
+    if "PLACEHOLDER_BLUE = RGBColor(0x00, 0x00, 0xFF)" not in mk:
+        err("make-docx.py 缺 PLACEHOLDER_BLUE 色值常量（应为纯蓝 0000FF，与红色 FF0000 成对）")
+    if "def mark_placeholder_md(" not in mk:
+        err("make-docx.py 缺 mark_placeholder_md——MD 出件里占位符不会被包粗")
+    if "def _ph_spans(" not in fe:
+        err("format-engine.py 缺 _ph_spans——HTML 出件里占位符不会上蓝")
+    if ".ph{color:#0000FF" not in fe:
+        err("format-engine.py 缺 .ph 样式（应为 color:#0000FF 且加粗）——HTML 只挂类不上色")
+    if not any(k in mk for k in ('mark_placeholder_md(MD_GEN[t]',)):
+        err("make-docx.py 的 md/html 出件未套 mark_placeholder_md——口径写了没接线")
+    info("占位符蓝字在（SKILL 口径 6 条／paint_placeholder_blue 挂保存前且排在红字后／MD 包粗／HTML .ph）")
+
+
 def check_quick_read():
     """快速阅读文档（第二十八节，菜单 Z 项）。
 
@@ -5578,6 +5628,7 @@ def main():
         check_interaction_mode()
         check_revision_baseline()
         check_notice_red()
+        check_placeholder_blue()
         check_revision_engine()
         check_quick_review()
         check_selfcheck()
