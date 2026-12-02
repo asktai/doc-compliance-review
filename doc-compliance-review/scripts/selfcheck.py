@@ -167,11 +167,67 @@ def _sha(p):
     return h.hexdigest()
 
 
+def _check_latest_dir(ld, ddir):
+    """交付位（`dist/_最新版/`）核对：实物 ↔ `RELEASE.md` 清单必须一一对应。
+
+    为什么单列这一段（2026-12-02，方案 A）：交付位存在的意义就是"取包只看这一处"，
+    一旦目录里的实物与清单对不上（少一件、多一件、被换成旧包），它就从"唯一可信入口"
+    退化成"又一个要人自己数的地方"，而且**退化时屏幕上毫无异样**——少一个文件不会报错，
+    只会让下一个人再问一遍"千问版呢"。故：缺清单＝红，清单与实物不等＝红，sha 不符＝红。
+    """
+    names = sorted(f for f in os.listdir(ld) if f.endswith((".zip", ".skill")))
+    actual = set(names)
+    rel = lambda n: os.path.relpath(os.path.join(ld, n), ddir)     # noqa: E731
+    rows = [(n, _sha(os.path.join(ld, n))[:12], rel(n)) for n in names]
+    detail = {"dir": ddir, "latest": ld, "files": rows}
+
+    man = os.path.join(ld, "RELEASE.md")
+    if not os.path.isfile(man):
+        return False, "交付位缺 RELEASE.md 清单（无法核对＝等于没有交付位）", detail
+    txt = open(man, encoding="utf-8").read()
+    decl = re.findall(r"^\|\s*`([^`]+\.(?:zip|skill))`\s*\|\s*(\d+)\s*\|\s*`([0-9a-f]{12})`\s*\|",
+                      txt, re.M)
+    if not decl:
+        return False, "RELEASE.md 里解析不到文件清单（表格式变了？）", detail
+
+    bad = []
+    dmap = {n: (int(sz), sh) for n, sz, sh in decl}
+    miss = sorted(actual - set(dmap))
+    lack = sorted(set(dmap) - actual)
+    if lack:
+        bad.append("清单列了 %d 件、实物缺 %s" % (len(dmap), "、".join(lack[:3])))
+    if miss:
+        bad.append("实物多出清单外文件 %s（清单是唯一交付口径）" % "、".join(miss[:3]))
+    for n, sh, _p in rows:
+        if n in dmap:
+            sz, dsh = dmap[n]
+            if dsh != sh:
+                bad.append("%s 的 sha256 与清单不符（实物 %s／清单 %s）" % (n, sh, dsh))
+            elif sz != os.path.getsize(os.path.join(ld, n)):
+                bad.append("%s 的字节数与清单不符" % n)
+
+    qwen = [r for r in rows if "千问" in r[0]]
+    main = [r for r in rows if "千问" not in r[0]]
+    head = "交付位 %d 件（主包 %d ／ 千问 %d，清单核对%s）" % (
+        len(rows), len(main), len(qwen), "未过" if bad else "通过")
+    if bad:
+        return False, head + "：" + "；".join(bad[:3]), detail
+    if not qwen:
+        if "千问包未跟出" in txt:
+            return None, head + "（千问包未跟出）", detail
+        return False, head + "：清单未声明千问包状态（缺件与未跟出必须写清楚）", detail
+    return True, head, detail
+
+
 def check_dist(version=None):
     """产物一致性：主包与千问包同版本同日期、逐件 sha256。
 
     找不到 dist 时**不判失败**——技能装在用户机器上没有 dist 是常态，
     照实写「未出包」即可（体检只报事实，不替人制造红项）。
+
+    2026-12-02（方案 A）：`dist/_最新版/` 存在时**只认这一处**——它才是"本次该发什么"
+    的唯一定义；回头去扫全目录会把 `archive/` 的历史版本与 `_最新版/` 的副本一起数进来，
+    得出"主包 4 件／千问 8 件"这种没人看得懂、也没人敢信的读数。
     """
     cands = [os.path.join(ROOT, "dist"),
              os.path.join(os.path.dirname(ROOT), "dist"),
@@ -180,9 +236,23 @@ def check_dist(version=None):
     if not dirs:
         return None, "未发现 dist（本次未出包或已清空）", {}
 
+    # 交付位优先（方案 A）：只要某个 dist 下有 `_最新版/`，就以它为准、且**只认这一处**。
+    # 多个 dist 并存时按版本挑——交付位里装的不是当前版本，说明那是别处留下的旧交付位，
+    # 直接采信会报出"当前版 0 件"这种与事实相反的话。
+    for d in dirs:
+        ld = os.path.join(d, "_最新版")
+        if not os.path.isdir(ld):
+            continue
+        names = [f for f in os.listdir(ld) if f.endswith((".zip", ".skill"))]
+        if version and not any(version in n for n in names):
+            continue
+        return _check_latest_dir(ld, d)
+
     def _collect(d):
         out = []
-        for base, _dd, fs in os.walk(d):
+        skip = os.path.abspath(os.path.join(d, "_最新版"))
+        for base, dns, fs in os.walk(d):
+            dns[:] = [x for x in dns if os.path.abspath(os.path.join(base, x)) != skip]
             for f in fs:
                 if f.endswith((".skill", ".zip")):
                     out.append(os.path.join(base, f))

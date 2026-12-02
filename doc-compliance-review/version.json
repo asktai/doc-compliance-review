@@ -3,24 +3,39 @@
   "product": "文档合规审查助手AI合同",
   "skill_id": "doc-compliance-review",
   "latest": {
-    "version": "3.47.17",
+    "version": "3.47.18",
     "date": "2026-12-02",
-    "summary": "快速阅读文档模式（菜单 Z 项，第二十八节）只读不审：七个唤醒词任一命中即进，不问清单、不装库、不查法条、不出文件，只出一张六节速读卡；预读卡体量行加页数（取不到写未标注、不许估算）；免责声明段 docx 红色加粗；菜单 25→26 项、冒烟 424→430 项",
+    "summary": "交付位收敛（方案 A）：取包只看 dist/_最新版/，本版四件＋RELEASE.md 清单，旧版移入 dist/archive；两条出包链自动收敛，体检只认交付位并核清单（缺件即红）；台账改递归扫 dist；冒烟 432 项",
     "changes": [
-      "SKILL.md 新增第二十八节「快速阅读文档」（菜单 Z 项）：七个唤醒词任一命中即进，只读不审、不问清单、不装规则库、不查法条、不出文件，只出一张固定六节速读卡（一句话／身份／篇幅与结构／关键数字／内容要点／读前须知）",
-      "28.2 速读卡写死六节顺序与条数上限，体量与身份两节均带页数；28.3 给出与 L 精要总结／1.0.2 预读卡／X 快审的边界对照表，28.4 七条红线（不评级、不出件、不编、数字零加工、敏感信息只报数量、抽样须声明、免责一行）",
-      "跳涉密门但一行明示「全文提交模型、不做脱敏」，禁写「不会上传／本地处理／数据不出本机」；涉密件引导走纯本地链路或完整审查",
-      "预读卡「四、体量」加页数：PDF 按实际页数、Word 按属性所记，取不到写「未标注」，不许按字数估算；brief.py 体量节同步输出「页数」行",
-      "免责声明段在 docx 里红色加粗（对话免责「免责声明：…」与报告免责「本报告仅基于…」两条入口都算），其余提示段仍只红不粗；paint_notice_red 加 bold 分支与正文标题边界，提示段红字不再吞进合同条款",
-      "菜单 25→26 项、A–Y→A–Z、第八组改名「快读与快审」；提示词版同步加第 11 项与精简版速读六节；check.py 新增 check_quick_read、check_notice_red 与 check_brief_card 加页数断言；冒烟 424→430 项"
+      "取包固定到 dist/_最新版/：本版四件（主包 .zip/.skill ＋ 千问 .zip/.skill）与一份 RELEASE.md 清单，历史版本移入 dist/archive（只挪不删）",
+      "新增 maint/tools/collect-release.py：核源（主包缺即退码 2）→ 复制副本 → 写清单（文件名/字节/sha256/用途/安装与校验）→ 归档旧版，幂等可重跑",
+      "两条出包链挂上收敛：publish.py --pack 出包后自动收敛，make-qwen-pack.py 出完千问包立即补齐交付位（避免停在只有主包 2 件）",
+      "体检「产物一致性」只认交付位并核清单：缺件/多件/sha 不符/缺清单即红；「千问包未跟出」须写进清单才算交代过",
+      "gen-ledger.py 与铁律第 18 维改为递归扫 dist（含 archive、排除 _最新版 副本），台账包数 118→146 是补登千问包与归档，非新增包",
+      "SKILL.md 第二十七节补「交付位」定义与 27.4 禁令一条；check.py 的 check_selfcheck 加交付位四条断言",
+      "冒烟 430→432 项：新增交付位正／反向各 1 项（清单一致判绿、缺一件必红并点名）"
     ],
     "download_page": "https://github.com/asktai/doc-compliance-review/releases",
     "files": {
-      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.17/doc-compliance-review_v3.47.17_20261202.skill",
-      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.17/doc-compliance-review_v3.47.17_20261202.zip"
+      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.18/doc-compliance-review_v3.47.18_20261202.skill",
+      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.18/doc-compliance-review_v3.47.18_20261202.zip"
     }
   },
   "history": [
+    {
+      "version": "v3.47.18",
+      "date": "2026-12-02",
+      "summary": "交付位收敛（方案 A）：取包只看 dist/_最新版/，本版四件＋RELEASE.md 清单，旧版移入 dist/archive；两条出包链自动收敛，体检只认交付位并核清单（缺件即红）；台账改递归扫 dist",
+      "changes": [
+        "取包固定到 dist/_最新版/：本版四件（主包 .zip/.skill ＋ 千问 .zip/.skill）与一份 RELEASE.md 清单，历史版本移入 dist/archive（只挪不删）",
+        "新增 maint/tools/collect-release.py：核源（主包缺即退码 2）→ 复制副本 → 写清单（文件名/字节/sha256/用途/安装与校验）→ 归档旧版，幂等可重跑",
+        "两条出包链挂上收敛：publish.py --pack 出包后自动收敛，make-qwen-pack.py 出完千问包立即补齐交付位（避免停在只有主包 2 件）",
+        "体检「产物一致性」只认交付位并核清单：缺件/多件/sha 不符/缺清单即红；「千问包未跟出」须写进清单才算交代过",
+        "gen-ledger.py 与铁律第 18 维改为递归扫 dist（含 archive、排除 _最新版 副本），台账包数 118→146 是补登千问包与归档，非新增包",
+        "SKILL.md 第二十七节补「交付位」定义与 27.4 禁令一条；check.py 的 check_selfcheck 加交付位四条断言",
+        "冒烟 430→432 项：新增交付位正／反向各 1 项（清单一致判绿、缺一件必红并点名）"
+      ]
+    },
     {
       "version": "v3.47.17",
       "date": "2026-12-02",
@@ -1479,5 +1494,5 @@
   ],
   "_维护说明": "出包后请同步更新本文件（latest 段与 history）。真源是 SKILL.md 的 version 与 VERSION.md 的沿革；本文件是'对外公布的清单'，须与真源一致，否则使用者会被引向旧版。",
   "schema": 1,
-  "version": "3.47.17"
+  "version": "3.47.18"
 }

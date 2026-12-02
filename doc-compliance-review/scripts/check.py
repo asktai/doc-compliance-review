@@ -1875,6 +1875,22 @@ def check_selfcheck():
         err("selfcheck.py 未自标 net-tier: E3——E3 档 T1 计数与 SECURITY 逐档名单会漂移")
     if "dont_write_bytecode" not in sc:
         err("selfcheck.py 未关闭字节码写入——跑一次体检就在技能目录留 __pycache__")
+    # v3.47.18（方案 A）：交付位 `dist/_最新版/` + `RELEASE.md` 清单核对。
+    # 这条守卫钉的是「唯一入口」本身：清单核对一旦被删，体检仍会报「主包 N 件／千问 N 件」，
+    # 读起来一切正常，而"实物与清单对不上"这件事就永远没人核了。
+    for token, why in (
+        ("_check_latest_dir", "交付位核对函数——没了就只数文件、不核清单"),
+        ("RELEASE.md", "清单文件名——体检必须按清单核，不能凭目录里有什么就算什么"),
+        ("_最新版", "交付位目录名"),
+        ("清单列了", "缺件文案——缺件必须点名缺哪几件"),
+    ):
+        if token not in sc:
+            err("selfcheck.py 缺交付位核对「%s」（%s）" % (token, why))
+    if "交付位" not in seg:
+        err("SKILL.md 第二十七节未写「交付位」——体检结果里出现这个词，正文却没有定义，"
+            "看的人只会当成又一个内部黑话")
+    if "RELEASE.md" not in seg:
+        err("SKILL.md 第二十七节未提 `RELEASE.md` 清单——清单与实物一一对应这条判据没落地")
     m = re.search(r"【Q1 · 本技能功能 · 请单选[^\n]*\n(.*?)\n```", sk, re.S)
     if m and not re.search(r"(?m)^\s*Y\.\s*技能体检", m.group(1)):
         err("0.5 菜单缺 Y 项「技能体检」——体检能力没有入口")

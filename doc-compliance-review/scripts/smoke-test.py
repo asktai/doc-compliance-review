@@ -4118,6 +4118,45 @@ def main():
     except ImportError:
         check("免责声明红＋粗（本机缺 python-docx，记跳过）", True, "SKIP")
 
+    # --- 3.78 交付位与清单核对（方案 A，v3.47.18）---
+    # 为什么要在冒烟里造一个假交付位：这段逻辑的失效方式是「静默降级」——
+    # 清单解析正则写歪、或把缺件判成非红，体检仍旧报「主包 N 件／千问 N 件」，
+    # 屏幕上一切正常，而"这版到底该发哪四件"就再没人核。故正向判绿、反向必红各一条。
+    print("\n[3.78] 交付位与清单核对")
+    try:
+        import importlib.util as _ilu2
+        _scp = os.path.join(HERE, "selfcheck.py")
+        _sp2 = _ilu2.spec_from_file_location("_selfcheck_latest_probe", _scp)
+        _scm = _ilu2.module_from_spec(_sp2)
+        sys.modules["_selfcheck_latest_probe"] = _scm
+        _sp2.loader.exec_module(_scm)
+        _tmp = tempfile.mkdtemp(prefix="latest-dir-")
+        _ld = os.path.join(_tmp, "_最新版")
+        os.makedirs(_ld)
+        _payload = {
+            "文档合规审查助手AI合同_v9.9.9_20260101_(doc-compliance-review).zip": b"PK\x03\x04main",
+            "文档合规审查助手AI合同-千问版_v9.9.9_20260101_(doc-compliance-review).zip":
+                b"PK\x03\x04qwen",
+        }
+        _rows = []
+        for _n, _b in _payload.items():
+            with open(os.path.join(_ld, _n), "wb") as _f:
+                _f.write(_b)
+            _rows.append("| `%s` | %d | `%s` | 测试 |"
+                         % (_n, len(_b), hashlib.sha256(_b).hexdigest()[:12]))
+        with open(os.path.join(_ld, "RELEASE.md"), "w", encoding="utf-8") as _f:
+            _f.write("# 假交付位\n\n| 文件 | 字节 | sha256（前 12） | 用途 |\n|---|---:|---|---|\n"
+                     + "\n".join(_rows) + "\n")
+        _ok, _msg, _d = _scm._check_latest_dir(_ld, _tmp)
+        check("交付位：清单与实物一一对应时判绿", _ok is True, _msg)
+        os.unlink(os.path.join(_ld, sorted(_payload)[0]))
+        _ok2, _msg2, _d2 = _scm._check_latest_dir(_ld, _tmp)
+        check("交付位：缺一件必红且点名缺哪件（不许写「基本一致」）",
+              _ok2 is False and "缺" in (_msg2 or ""), _msg2)
+        shutil.rmtree(_tmp, ignore_errors=True)
+    except Exception as e:                                     # noqa: BLE001
+        check("交付位与清单核对自检", False, repr(e))
+
     print("\n[3.5] 版本与依赖")
     try:
         v = run([PY, os.path.join(HERE, "version.py")])
