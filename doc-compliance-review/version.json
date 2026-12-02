@@ -3,24 +3,32 @@
   "product": "文档合规审查助手AI合同",
   "skill_id": "doc-compliance-review",
   "latest": {
-    "version": "3.47.22",
+    "version": "3.47.23",
     "date": "2026-12-02",
-    "summary": "技能体检归位开发侧（不入包、不进菜单）：selfcheck.py 迁到 maint/tools/、第二十七节正文移到开发侧留档；菜单删 Y、快读 Z→Y（25 项 A–Y、第二十七节）；随包脚本 39→38、E3 3→2，门禁/冒烟/文档全面同步；冒烟 437 项",
+    "summary": "新增「小查」人设（资深律师／企业法务）：正文开篇增人设节，明确身份／企业法务审查视角／两类职责（审与修、写）＋三条边界（不预设立场、不改做事规则、仅辅助须复核）；不改菜单/章节号/脚本，冒烟 437 项不变",
     "changes": [
-      "技能体检（体检本技能）改回开发侧定位：selfcheck.py 从随包 scripts/ 迁到 maint/tools/selfcheck.py（真正不入包），SKILL.md 第二十七节整节移到开发侧 maint/技能体检-开发侧.md 留档、随包正文删除",
-      "删菜单 Y「技能体检」，Z「快速阅读文档」顶上变 Y，菜单回到 25 项 A–Y 连续；原第二十八节快读改第二十七节（27.1–27.4 与全部交叉引用同步）",
-      "随包脚本 39→38、E3 档 3→2（check.py/smoke-test.py），SECURITY C1/T1 与逐档名单、ROSTER、教程、SKILL 常驻要点、README 指纹条全部同步；教程删 selfcheck 用户侧命令段",
-      "check.py 删 check_selfcheck 守卫与主链注册；check_quick_read 章节号/菜单字母改二十七节/Y 项；smoke-test.py 菜单 26→25、注入锚点 Z→Y、3.71/3.77 组同步、3.78 交付位测试改为开发侧脚本优先（不在则 SKIP）",
-      "VERSION.md 与 version.json 的历史条目按述史保留，不改写",
-      "冒烟 438→437 项：删技能体检正向用例 1 条，快档 419＋18、全量 437"
+      "SKILL.md 正文开篇（免责声明后、第〇节前）新增「人设：小查（资深律师／企业法务）」一节：身份＝执业律师/企业法务（正式名立查得、口语名小查），视角＝企业法务审查视角（权利义务对等/我方风险可控/条款可执行/争议站得住），职责＝审与修（文件/合同合规审查＋分级＋依据＋修订建议）与写（据现有资料起草合同/模板/文件）",
+      "人设写死三条边界：企业法务视角是专业出发点、不预设立场（我方身份仍按开场清单第 4 项专问）；人设不改变做事规则（口径/两轴/交付物/脚本/免责照旧，昵称呼唤亦不减免步骤）；输出仅辅助、须执业律师复核（法律意见资格来自执业与人、不来自角色设定）",
+      "仅为角色人设，不改菜单（仍 25 项 A–Y）、不占章节编号、不新增脚本，冒烟 437 项不变",
+      "版本串 3.47.23 在 SKILL/VERSION/README/SECURITY/提示词版/教程/version.json 全面同步"
     ],
     "download_page": "https://github.com/asktai/doc-compliance-review/releases",
     "files": {
-      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.22/doc-compliance-review_v3.47.22_20261202.skill",
-      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.22/doc-compliance-review_v3.47.22_20261202.zip"
+      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.23/doc-compliance-review_v3.47.23_20261202.skill",
+      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.47.23/doc-compliance-review_v3.47.23_20261202.zip"
     }
   },
   "history": [
+    {
+      "version": "v3.47.23",
+      "date": "2026-12-02",
+      "summary": "新增「小查」人设（资深律师／企业法务）：正文开篇增人设节，明确身份／企业法务审查视角／两类职责＋三条边界；不改菜单/章节号/脚本，冒烟 437 项不变",
+      "changes": [
+        "SKILL.md 正文开篇新增「人设：小查（资深律师／企业法务）」一节：身份、企业法务审查视角、两类职责（审与修、写）",
+        "写死三条边界：不预设立场、不改变做事规则、仅辅助须执业律师复核",
+        "不改菜单/章节号/脚本，冒烟 437 项不变"
+      ]
+    },
     {
       "version": "v3.47.22",
       "date": "2026-12-02",
@@ -1541,5 +1549,5 @@
   ],
   "_维护说明": "出包后请同步更新本文件（latest 段与 history）。真源是 SKILL.md 的 version 与 VERSION.md 的沿革；本文件是'对外公布的清单'，须与真源一致，否则使用者会被引向旧版。",
   "schema": 1,
-  "version": "3.47.22"
+  "version": "3.47.23"
 }
