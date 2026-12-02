@@ -1805,7 +1805,7 @@ def check_quick_review():
     MUST = {
         "唯一一问": "只问立场这一问，其余不问",
         "先问、再读": "立场在读全文之前发出",
-        "ASKLAWYER": "固定署名（文件名 <审查人> 字段与 w:author）",
+        "LAWYER": "固定署名（文件名 <审查人> 字段与 w:author）",
         "仅私有库": "规则只装私有层，通用库与行业库不装配",
         "不做脱敏": "本模式明确不做脱敏、不出脱敏件",
         "不用于模型训练": "训练禁令须明示（事实陈述）",
@@ -1818,6 +1818,11 @@ def check_quick_review():
     if miss:
         err("第二十六节快速审查口径不全，缺：%s——这几项是「不问」的代价，"
             "少一项就退化成「问得更少的完整审查」" % "、".join(miss))
+    # v3.47.21：署名已由 ASKLAWYER 改为 LAWYER；因「LAWYER」是「ASKLAWYER」的子串，
+    # 上面的正面断言拦不住旧署名回潮，必须反面再断一次
+    if "ASKLAWYER" in seg:
+        err("第二十六节仍出现旧署名 ASKLAWYER——v3.47.21 起固定署名为 LAWYER，"
+            "文档、命令行示例（--reviewer）与 w:author 说明须全部同步")
     # 菜单 X 项在册
     m = re.search(r"【Q1 · 本技能功能 · 请单选[^\n]*\n(.*?)\n```", sk, re.S)
     if not m:

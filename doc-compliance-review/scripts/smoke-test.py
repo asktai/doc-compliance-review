@@ -3562,9 +3562,10 @@ def main():
         # 快速审查合同（第二十六节）＋ 技能体检（第二十七节）：能力在、口径在、入口在
         check("SKILL.md 第二十六节「快速审查合同」在",
               "## 二十六、快速审查合同" in _sm, "正文缺快审章节")
-        check("快审口径：唯一一问立场 ＋ 固定署名 ASKLAWYER ＋ 仅私有库 ＋ 不做脱敏",
-              all(k in _sm for k in ("唯一一问", "ASKLAWYER", "仅私有库", "不做脱敏")),
-              "快审固定参数缺项——缺一项就会退化成「问得更少的完整审查」")
+        check("快审口径：唯一一问立场 ＋ 固定署名 LAWYER ＋ 仅私有库 ＋ 不做脱敏",
+              all(k in _sm for k in ("唯一一问", "LAWYER", "仅私有库", "不做脱敏"))
+              and "ASKLAWYER" not in _sm,
+              "快审固定参数缺项或旧署名 ASKLAWYER 回潮——缺一项就会退化成「问得更少的完整审查」")
         check("快审交付物固定 修订版＋MD（--types tracked --formats docx,md）",
               "--types tracked" in _sm and "docx,md" in _sm, "交付物口径缺")
         check("快审红线：不走保真捷径（不放宽三道闸）",
