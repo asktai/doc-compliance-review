@@ -3198,8 +3198,28 @@ def _check_questionnaire_libraries():
 
 
 # ── 双维度分级：风险三色 × 让步三档，红线 ⊂ 不可让 ──────────────────────
+_DECISION_MOD = None
+
+
+def _decision_module():
+    """加载 `scripts/decision.py`（判定器）。**判据只有那一份**，本文件不再抄第二份。
+
+    为什么不再留一份实现（2026-12-03）：判据一旦在两处各写一遍，改一处忘另一处，
+    守卫就会用旧判据去审新报告——「守卫通过」反而变成最危险的假绿。
+    """
+    global _DECISION_MOD
+    if _DECISION_MOD is None:
+        import importlib.util
+        p = os.path.join(HERE, "decision.py")
+        spec = importlib.util.spec_from_file_location("_dcr_decision", p)
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        _DECISION_MOD = m
+    return _DECISION_MOD
+
+
 def combo_check(risk, basis, concession, boundary="", user_quote=""):
-    """SKILL.md 4.4「九格组合一致性校验」的可执行判据。
+    """SKILL.md 4.4「九格组合一致性校验」的可执行判据——**转调 `decision.grid_check`**。
 
     risk      : "高" / "中" / "低"（法务轴）
     basis     : "A1".."A5" / "内控明示" / "其他"（法律依据来源）
@@ -3208,22 +3228,11 @@ def combo_check(risk, basis, concession, boundary="", user_quote=""):
     user_quote: 使用者原话（内控红线须原文引用）
     返回 None 表示组合合法；返回字符串说明违规原因。
     """
-    legal = basis in ("A1", "A2", "A3", "A4", "A5")
-    # ① 风险高 × A1–A5 法定强制：锁配红线，禁降格
-    if risk == "高" and legal and concession != "红线":
-        return ("风险高且依据属 A1–A5 法定强制，让步档必须锁配「红线」；"
-                "判成「%s」等于把无效条款降格成可放行的商业底线" % concession)
-    # ② 风险低 × 不可让：只认使用者原话明示
-    if risk == "低" and concession in ("红线", "不可让·商业") and not user_quote.strip():
-        return "风险低却判为不可让，须原文引用使用者明示的内控口径；AI 不得臆测"
-    # ③ 风险高 × 可让：必须写明换什么对价
-    if risk == "高" and concession == "可让":
-        if not any(k in boundary for k in ("换", "对价")):
-            return "风险高却判为「可让」，让步边界须写明「换什么对价」，不得无偿让步"
-    # ④ 红线项：破线后果必须是「不签／退出」
-    if concession == "红线" and "不签" not in boundary and "退出" not in boundary:
-        return "红线项的让步边界须写明破线后果「不签／退出交易」"
-    return None
+    try:
+        return _decision_module().grid_check(risk, basis, concession, boundary, user_quote)
+    except Exception as e:                       # 转调失败不许静默：判据失灵＝九格守卫形同虚设
+        err("九格组合校验无法转调 decision.py：%s（判据库或判定器损坏）" % e)
+        return None
 
 
 def check_dual_axis():
@@ -3315,6 +3324,167 @@ def check_dual_axis():
         for tok in forbid:
             if tok in t:
                 err("双维度同步：%s 残留旧口径「%s」——退回必争/应争/可让或单一三色了" % (rel, tok))
+
+
+# ── 判据库（core/04）与企业口径守卫 ────────────────────────────────────
+DECISION_RULES = os.path.join(ROOT, "core", "04-decision-rules.json")
+DECISION_CASES = os.path.join(ROOT, "core", "_decision-cases.json")
+DECISION_BASE = os.path.join(ROOT, "core", "_decision-baseline.json")
+DECISION_SCRIPTS = os.path.join(HERE, "decision.py")
+PROFILE_TPL = os.path.join(ROOT, "private", "_template-decision-profile.md")
+PROFILE_LIVE = os.path.join(ROOT, "private", "decision-profile.md")
+# 企业口径**不得出现**的字段：风险档由法务按法条与文本事实客观判，让企业可调等于让法务改口
+PROFILE_FORBIDDEN_FIELDS = ("风险档", "风险等级", "评级", "risk")
+
+
+def _collect_anchors(obj, path="", out=None):
+    """递归取判据库里所有 `anchor` 字段（每条判据都要在 SKILL.md 里有出处）。"""
+    if out is None:
+        out = []
+    if isinstance(obj, dict):
+        _a = obj.get("anchor")
+        if isinstance(_a, str) and _a.strip():        # 空串会 `"" in sk` 恒真 → 假绿
+            out.append((path, _a))
+        for k, v in obj.items():
+            _collect_anchors(v, path + "/" + k, out)
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            _collect_anchors(v, "%s[%d]" % (path, i), out)
+    return out
+
+
+def check_decision_rules():
+    """判据库守卫：JSON 合法、每条判据都能在 SKILL.md 找到出处、企业口径不越界、判定器自测过。
+
+    为什么锚点比指纹管用：指纹只能报「变了」，锚点能报「哪一条判据在正文里找不到了」。
+    判据库是机器真源，SKILL 第四节是人读表述——两者一旦漂移，模型读到的是旧话、
+    脚本判的是新规，同一份合同在两个出口给出两个结论。故每个 anchor 必须逐字命中正文。
+    """
+    if not os.path.exists(DECISION_RULES):
+        err("判据库缺失 core/04-decision-rules.json——判定真源不在，decision.py 无从加载")
+        return
+    try:
+        rules = json.loads(_read(DECISION_RULES))
+    except Exception as e:
+        err("判据库不是合法 JSON：%s" % e)
+        return
+    for k in ("meta", "risk_levels", "concession_levels", "redline", "grid_constraints",
+              "signoff", "baseline_tables", "report_trace"):
+        if k not in rules:
+            err("判据库缺字段 `%s`——结构不完整，判定会漏轴" % k)
+    sk = _read(os.path.join(ROOT, "SKILL.md"))
+
+    # ① 锚点：每条判据都要在正文有出处（含报告留痕节）
+    anchors = _collect_anchors(rules)
+    miss = [(p, a) for p, a in anchors if a not in sk]
+    for p, a in miss[:6]:
+        err("判据库锚点在 SKILL.md 找不到出处：%s → 「%s」——判据库与正文已漂移" % (p, a[:50]))
+    if len(miss) > 6:
+        err("判据库另有 %d 条锚点失配（共 %d 条）" % (len(miss) - 6, len(miss)))
+
+    # 计数：只校验「锚点在」挡不住「整条判据被删」——删掉 A1 后其余锚点仍全部命中，
+    # 门禁照样绿。故每类判据的条数单列硬断言，删一条就红。
+    _bt = rules.get("baseline_tables") or {}
+    _expect = [
+        ("风险档", len(rules["risk_levels"]), 3),
+        ("让步档", len(rules["concession_levels"]), 3),
+        ("A 类法定强制", len(rules["redline"]["a_list"]), 5),
+        ("三层判定链", len(rules["redline"]["chain"]), 3),
+        ("九格硬约束", len(rules["grid_constraints"]), 3),
+        ("红线情形", len(_bt.get("redline_cases") or []), 7),
+        ("商业不可让情形", len(_bt.get("commercial_cases") or []), 5),
+        ("有条件让底线项", len(_bt.get("conditional_cases") or []), 10),
+        ("可让筹码类", len(_bt.get("free_cases") or []), 6),
+        ("陷阱", len(rules["pitfalls"]), 2),
+        ("谈判地位接口", len(rules["stance_interfaces"]), 3),
+    ]
+    for _n, _got, _want in _expect:
+        if _got != _want:
+            err("判据库「%s」%d 条 ≠ 应有 %d 条——判据被删或被合并，报告口径会少一块"
+                % (_n, _got, _want))
+
+    # 档名字面：把「高风险」改成「重大风险」不会让整句 anchor 失配（锚的是释义句），
+    # 但会让报告口径与判据库两张皮，故名称单独守。
+    for _lv in rules["risk_levels"]:
+        if _lv["name"] not in sk:
+            err("判据库风险档名「%s」在 SKILL.md 里找不到——三色三档名称是全技能硬口径" % _lv["name"])
+    for _lv in rules["concession_levels"]:
+        if _lv["name"] not in sk:
+            err("判据库让步档名「%s」在 SKILL.md 里找不到" % _lv["name"])
+    for _a in rules["redline"]["a_list"]:
+        if _a["id"] not in sk:
+            err("判据库 A 码「%s」在 SKILL.md 里找不到——A1–A5 是红线的法定入口" % _a["id"])
+
+    # 默认可让至：锚点锚的是整行原文，改 JSON 里的 floor_default 而正文不动时锚点仍命中，
+    # 故把「默认可让至」本身也拿去正文比一遍。
+    for _c in (_bt.get("conditional_cases") or []):
+        _fd = _c.get("floor_default") or ""
+        if _fd and _fd not in sk:
+            err("判据库「%s」的默认可让至「%s」在 SKILL.md 4.6.3 表里找不到——"
+                "默认值改了正文没改，两处会各说各话" % (_c.get("item", "?"), _fd))
+
+    # ② 企业口径：样板必须在，且不得给企业开「改风险档」的口子
+    if not os.path.exists(PROFILE_TPL):
+        err("缺企业口径样板 private/_template-decision-profile.md——"
+            "README 与 SKILL 都指向它，缺了使用者无从照着配")
+    for p in (PROFILE_TPL, PROFILE_LIVE):
+        if not os.path.exists(p):
+            continue
+        t = _read(p)
+        head = t.split("\n---", 1)[0]
+        for f in PROFILE_FORBIDDEN_FIELDS:
+            if re.search(r"(?m)^\s*%s\s*:" % re.escape(f), head):
+                err("企业口径 %s 出现 `%s` 字段——风险档按法条与文本事实客观判，"
+                    "**企业口径不得改写**（可改的只有让步轴底线与红线增补）"
+                    % (os.path.basename(p), f))
+
+    # ③ 判定器自测与回归（真跑，不看声明）
+    if not os.path.exists(DECISION_SCRIPTS):
+        err("缺判定器 scripts/decision.py")
+    else:
+        for args, what in ((["--self-test", "--quiet"], "判定器自测"),
+                           (["--regress", "--quiet"], "判定一致性回归")):
+            r = subprocess.run([sys.executable, DECISION_SCRIPTS] + args,
+                               capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", env=_utf8_env(), cwd=ROOT)
+            if r.returncode != 0:
+                tail = (r.stdout or r.stderr or "").strip().splitlines()
+                err("%s未通过：%s" % (what, tail[0] if tail else "退出码 %d" % r.returncode))
+
+    # ③' 锚点下限：空锚点／被删锚点会被上面过滤掉而不计入 miss——那等于「判据没出处」却不报。
+    # 用基线里的锚点数兜底：少于基线＝有判据丢了出处；多于基线＝新增判据须确认都带了锚点。
+    _na = len(anchors)
+    if os.path.exists(DECISION_BASE):
+        _b = json.loads(_read(DECISION_BASE))
+        _bn = _b.get("anchor_count")
+        if isinstance(_bn, int):
+            if _na < _bn:
+                err("判据库锚点数 %d < 基线 %d——有判据被删掉或锚点被清空（空锚点不计入）" % (_na, _bn))
+            elif _na > _bn:
+                warn("判据库锚点数 %d > 基线 %d——新增判据须刷新 core/_decision-baseline.json，"
+                     "并确认新判据都写了 anchor" % (_na, _bn))
+
+    # ④ 判据库改了、回归案例没改 → 提醒复核（不硬拦：改判据本就该动 golden，但要说一声）
+    if os.path.exists(DECISION_CASES):
+        cur = {
+            "rules_sha256": hashlib.sha256(_read(DECISION_RULES).encode("utf-8")).hexdigest()[:16],
+            "cases_sha256": hashlib.sha256(_read(DECISION_CASES).encode("utf-8")).hexdigest()[:16],
+            "cases_count": len(json.loads(_read(DECISION_CASES)).get("cases", [])),
+        }
+        if os.path.exists(DECISION_BASE):
+            base = json.loads(_read(DECISION_BASE))
+            if cur["rules_sha256"] != base.get("rules_sha256") \
+                    and cur["cases_sha256"] == base.get("cases_sha256"):
+                warn("判据库已改动、但 core/_decision-cases.json 未随之复核——"
+                     "确认每例判定变化都有理由后再更新基线（见 decision.py --regress）")
+        else:
+            warn("缺判据基线 core/_decision-baseline.json（跨合同一致性回归的锚点）")
+        if not miss:
+            info("判据库：%d 条锚点全部对得上正文；九格 %d 条硬约束；企业口径样板%s"
+                 % (len(anchors), len(rules["grid_constraints"]),
+                    "在位" if os.path.exists(PROFILE_TPL) else "缺失"))
+    else:
+        err("缺回归案例 core/_decision-cases.json——改判据时哪条判定被带偏了将无从发现")
 
 
 def check_version_consistency():
@@ -5770,6 +5940,7 @@ def main():
         check_gitignore()
         check_skill_ext_lowercase()
         check_dual_axis()
+        check_decision_rules()
         check_version_consistency()
         check_upload_conflict_guide()
         _check_questionnaire_libraries()

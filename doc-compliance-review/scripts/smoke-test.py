@@ -4219,6 +4219,134 @@ def main():
     except Exception as e:                                     # noqa: BLE001
         check("占位符蓝＋粗自检", False, repr(e))
 
+    # --- 3.80 判据库与判定器（v3.50.0）---
+    # 这组必须有：判定器的失效方式是「判得整整齐齐，但判错」——判据库少一条锚点、
+    # 企业底线填宽了被静默采用、判定器崩了退回人工却不报，屏幕上都是「审查完成」。
+    print("\n[3.80] 判据库与判定器（core/04 · decision.py · 企业口径）")
+    try:
+        import importlib.util as _ilu4
+        _ROOT4 = os.path.dirname(HERE)
+        _dp = os.path.join(HERE, "decision.py")
+        _sp4 = _ilu4.spec_from_file_location("_decision_probe", _dp)
+        _dm = _ilu4.module_from_spec(_sp4)
+        sys.modules["_decision_probe"] = _dm
+        _sp4.loader.exec_module(_dm)
+
+        def _anchors(o):
+            out = []
+            if isinstance(o, dict):
+                if isinstance(o.get("anchor"), str):
+                    out.append(o["anchor"])
+                for v in o.values():
+                    out.extend(_anchors(v))
+            elif isinstance(o, list):
+                for v in o:
+                    out.extend(_anchors(v))
+            return out
+
+        _rules = _dm.load_rules()
+        _need = ("meta", "risk_levels", "concession_levels", "redline",
+                 "grid_constraints", "signoff", "baseline_tables", "report_trace")
+        check("判据库：JSON 合法且八个必备字段齐全",
+              all(k in _rules for k in _need),
+              "缺：%s" % [k for k in _need if k not in _rules])
+
+        _sk = open(os.path.join(_ROOT4, "SKILL.md"), encoding="utf-8").read()
+        _an = _anchors(_rules)
+        _miss = [a for a in _an if a not in _sk]
+        check("判据库：%d 条锚点全部命中 SKILL.md 原文（>0 才算真校验）" % len(_an),
+              not _miss and len(_an) >= 30,
+              "未命中 %d 条：%s" % (len(_miss), _miss[:3]))
+
+        _r = run([PY, _dp, "--self-test", "--quiet"])
+        check("判定器自测：判定 23 组 ＋ 九格 9 组全过", _r.returncode == 0,
+              head_lines((_r.stdout or "") + (_r.stderr or ""), 140).strip())
+
+        _r2 = run([PY, _dp, "--regress", "--quiet"])
+        check("跨合同判定一致性回归：10 例全一致", _r2.returncode == 0,
+              head_lines((_r2.stdout or "") + (_r2.stderr or ""), 140).strip())
+
+        _r3 = run([PY, _dp, "--dump-rules"])
+        check("--dump-rules：风险三档／让步档／A 类／三层链都能打印",
+              _r3.returncode == 0 and "★★★" in _r3.stdout
+              and "A5" in _r3.stdout and "退让路径优先" in _r3.stdout,
+              head_lines(_r3.stdout, 120).strip())
+
+        # 判据库缺失：不许静默降级（这是「判定真源不在」的唯一正确反应）
+        _r4 = run([PY, _dp, "--rules", os.path.join(tempfile.gettempdir(), "no-such-rules-xyz.json"),
+                   "--dump-rules"])
+        check("判据库缺失：非零退出且明说「判据库缺失」，不静默走默认",
+              _r4.returncode != 0 and "判据库缺失" in (_r4.stdout + _r4.stderr),
+              "rc=%d" % _r4.returncode)
+
+        # 企业口径缺失是**正常态**（未启用私有库），必须不报错且说明
+        _r5 = run([PY, _dp, "--dump-profile", "--profile",
+                   os.path.join(tempfile.gettempdir(), "no-such-profile-xyz.md")])
+        check("企业口径缺失：正常退出且明说「未启用…走默认底线」",
+              _r5.returncode == 0 and "未启用" in _r5.stdout,
+              head_lines(_r5.stdout, 100).strip())
+
+        # 九格校验：非法档位必须当场抛，不许静默返回「合法」
+        _caught = False
+        try:
+            _dm.grid_check("高", "A1", "随便什么档")
+        except ValueError:
+            _caught = True
+        check("九格校验：非法让步档当场抛错（不静默返回合法）", _caught)
+
+        # 企业底线只能更严：宽了必报、严了不报（两侧都验，否则只是「总是报」也过）
+        _wide = _dm.loosen_check("≤ 30%", "50%", "max")
+        _tight = _dm.loosen_check("≤ 30%", "20%", "max")
+        check("企业底线：宽于默认必报（预付款 50%% vs 默认 30%%），严于默认不报（20%%）",
+              _wide is not None and _tight is None, "宽→%r｜严→%r" % (_wide, _tight))
+        _minw = _dm.loosen_check("3–5 年", "2 年", "min")
+        _mint = _dm.loosen_check("3–5 年", "7 年", "min")
+        check("企业底线：min 型同规则（保密 2 年宽于 3–5 年必报，7 年不报）",
+              _minw is not None and _mint is None, "宽→%r｜严→%r" % (_minw, _mint))
+
+        _tmpd = tempfile.mkdtemp(prefix="dprofile-")
+        _pf = os.path.join(_tmpd, "decision-profile.md")
+
+        # 风险档不开放配置：写了就必须拒绝
+        open(_pf, "w", encoding="utf-8").write(
+            "---\nowner: 测试\n风险档: 全部降为中\n---\n\n"
+            "## 红线增补（企业禁令式内控）\n\n| ID | 触发关键词 | 依据说明 |\n|---|---|---|\n")
+        _rej = False
+        try:
+            _dm.load_profile(_pf)
+        except SystemExit:
+            _rej = True
+        check("企业口径写「风险档」字段：当场拒绝（风险档不开放配置）", _rej)
+
+        # 企业口径真生效：命中禁令词 → 红线，且依据标成企业口径项
+        open(_pf, "w", encoding="utf-8").write(
+            "---\nowner: 测试\nlast_revised: 2026-12-03\n---\n\n"
+            "## 红线增补（企业禁令式内控）\n\n| ID | 触发关键词 | 依据说明 |\n|---|---|---|\n"
+            "| PR-D-01 | 仲裁 | 公司禁止仲裁 |\n\n"
+            "## 让步底线（企业口径 · 只能比默认更严）\n\n| 项 | 企业底线 | 说明 |\n|---|---|---|\n"
+            "| 预付款 | 20% | 更严 |\n")
+        _p2 = _dm.load_profile(_pf)
+        check("企业口径解析：红线 1 条、让步底线 1 项",
+              len(_p2["redlines"]) == 1
+              and _p2["floors"].get("预付款", {}).get("value") == "20%",
+              "红线 %d／底线 %s" % (len(_p2["redlines"]), list(_p2["floors"])))
+        _v = _dm.judge({"risk": "中", "text": "争议提交仲裁委员会仲裁", "boundary": "不签"},
+                       _rules, _p2)
+        check("企业口径生效：命中「仲裁」→ 红线，依据类型为企业口径项",
+              _v["redline"] and "PR-D-01" in _v["basis_type"],
+              "%s／%s" % (_v["concession_cn"], _v["basis_type"]))
+        shutil.rmtree(_tmpd, ignore_errors=True)
+
+        check("SKILL：报告结构含独立「判定留痕」节，步骤 8 要求调判定器",
+              "判定留痕" in _sk and "scripts/decision.py" in _sk)
+
+        _roster = open(os.path.join(HERE, "ROSTER.md"), encoding="utf-8").read()
+        _head = open(_dp, encoding="utf-8").read().split("\n")[:6]
+        check("名分与档位：ROSTER 登记 decision.py、脚本头自标 E0",
+              "decision.py" in _roster and any("net-tier: E0" in l for l in _head))
+    except Exception as e:                                     # noqa: BLE001
+        check("判据库与判定器自检", False, repr(e))
+
     print("\n[3.5] 版本与依赖")
     try:
         v = run([PY, os.path.join(HERE, "version.py")])

@@ -1,0 +1,9 @@
+{
+  "note": "判据基线：① 判据库改了、回归案例没改时提醒复核；② anchor_count 兜住「判据丢了出处」。判据库变了且案例也复核过 → 刷新本文件（含 anchor_count）。",
+  "rules_version": "V1.0.0",
+  "rules_sha256": "e50d1f85a8441f74",
+  "cases_sha256": "7ea08dd323b6bfe0",
+  "cases_count": 10,
+  "anchor_count": 46,
+  "updated": "2026-12-03"
+}

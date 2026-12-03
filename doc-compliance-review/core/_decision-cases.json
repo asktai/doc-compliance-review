@@ -1,0 +1,170 @@
+{
+  "meta": {
+    "version": "1.0.0",
+    "date": "2026-12-03",
+    "note": "跨合同判定一致性回归基线。用途：改判据库（core/04-decision-rules.json）后跑 `decision.py --regress`，判定结果变了就必须说清为什么——防「悄悄改判据」。本文件的 expect 是按 SKILL.md 第四节**人工推导**后填的，不是把脚本输出抄回来（抄回来等于自己跟自己比，永远绿）。新增案例请同样先推再填。",
+    "scope": "只锁 concession／chain_step／redline 三个字段——档位与判定链步次是判据的直接产物；风险档由 LLM 抽取给出，不在本回归范围"
+  },
+  "cases": [
+    {
+      "id": "D-01",
+      "desc": "违约金按合同总额 30% 计取（中风险，数值式，未给退让）",
+      "item": {
+        "clause": "9.1",
+        "text": "任何一方违约，应向守约方支付合同总额 30% 的违约金",
+        "clause_type": "违约金",
+        "risk": "中",
+        "boundary": "可让至实际损失 130% 以内→底线须有上限且可举证→破线升级决策"
+      },
+      "expect": {
+        "concession": "conditional",
+        "chain_step": 2,
+        "redline": false
+      }
+    },
+    {
+      "id": "D-02",
+      "desc": "竞业限制 3 年且不给补偿（高风险，A 类：劳动合同法 23、24）",
+      "item": {
+        "clause": "12.3",
+        "text": "乙方离职后 3 年内不得从事同业竞争，公司不另行支付补偿",
+        "risk": "高",
+        "a_code": "A1",
+        "boundary": "不签"
+      },
+      "expect": {
+        "concession": "redline",
+        "chain_step": 2,
+        "redline": true
+      }
+    },
+    {
+      "id": "D-03",
+      "desc": "管辖：甲方所在地，但使用者给了退让方案「可改原告方所在地」（三层链第 1 层）",
+      "item": {
+        "clause": "14.2",
+        "text": "因本合同引起的争议，均应向甲方所在地人民法院提起诉讼",
+        "clause_type": "争议解决地",
+        "risk": "中",
+        "retreat_plan": "可改为原告方所在地",
+        "retreat_floor": "原告方所在地（以起诉时原告住所地为准）",
+        "boundary": "可让至原告方所在地→底线须唯一且与争议有实际联系→破线升级决策"
+      },
+      "expect": {
+        "concession": "conditional",
+        "chain_step": 1,
+        "redline": false
+      }
+    },
+    {
+      "id": "D-04",
+      "desc": "既约定仲裁又约定诉讼（无效，A 类：仲裁法解释 7）",
+      "item": {
+        "clause": "14.4",
+        "text": "争议可提交仲裁委员会仲裁，也可向有管辖权的人民法院起诉",
+        "risk": "高",
+        "a_code": "A1",
+        "boundary": "不签"
+      },
+      "expect": {
+        "concession": "redline",
+        "chain_step": 2,
+        "redline": true
+      }
+    },
+    {
+      "id": "D-05",
+      "desc": "保密期限 5 年（低风险，数值式）",
+      "item": {
+        "clause": "8.2",
+        "text": "保密义务自本合同终止后持续 5 年",
+        "clause_type": "保密期限",
+        "risk": "低",
+        "boundary": "可让至 3 年→底线不低于 2 年且须有对价→破线提示备查"
+      },
+      "expect": {
+        "concession": "conditional",
+        "chain_step": 2,
+        "redline": false
+      }
+    },
+    {
+      "id": "D-06",
+      "desc": "赔偿责任不设上限（高风险，无 A 依据、非禁令式、无数值 → 第 3 层兜底）",
+      "item": {
+        "clause": "11.1",
+        "text": "乙方应赔偿甲方因此遭受的一切损失，赔偿范围不设上限",
+        "risk": "高",
+        "boundary": "可让至按合同金额倍数封顶→底线不得对故意或重大过失设限→破线升级决策"
+      },
+      "expect": {
+        "concession": "conditional",
+        "chain_step": 3,
+        "redline": false
+      }
+    },
+    {
+      "id": "D-07",
+      "desc": "预付款 50%（中风险，数值式，超 4.6 默认 30%）",
+      "item": {
+        "clause": "5.2",
+        "text": "本合同签订后 7 日内，甲方支付合同总价 50% 作为预付款",
+        "clause_type": "预付款",
+        "risk": "中",
+        "boundary": "可让至 30%→底线须与交付节点挂钩→破线升级决策"
+      },
+      "expect": {
+        "concession": "conditional",
+        "chain_step": 2,
+        "redline": false
+      }
+    },
+    {
+      "id": "D-08",
+      "desc": "委托开发成果 IP 归对方（中风险，859 任意性规范 → 商业不可让，非红线）。v3.50.0 独立审查后：判定器改为「抽取侧判不可让但无 A/无明示不签 → 商业不可让」，故本例由 conditional 改为 commercial——这是判据变更引起的 golden 更新，已留痕。",
+      "item": {
+        "clause": "10.2",
+        "text": "基于本合同完成的全部开发成果及其知识产权归甲方所有",
+        "risk": "中",
+        "user_quote": "成果知识产权必须归我方，这条不让",
+        "boundary": "不签",
+        "concession_hint": "不可让"
+      },
+      "expect": {
+        "concession": "commercial",
+        "chain_step": 3,
+        "redline": false
+      }
+    },
+    {
+      "id": "D-09",
+      "desc": "对方单方任意解除权（中风险，无数值、非禁令、无原话 → 第 3 层兜底）",
+      "item": {
+        "clause": "13.1",
+        "text": "甲方有权随时单方解除本合同，且无需承担任何责任",
+        "risk": "中",
+        "boundary": "可让至有限变更权→底线须有通知期与我方退出权→破线升级决策"
+      },
+      "expect": {
+        "concession": "conditional",
+        "chain_step": 3,
+        "redline": false
+      }
+    },
+    {
+      "id": "D-10",
+      "desc": "禁止转委托（禁令式「不得」但无任何依据 → 按「判不出依据一律降级」落有条件让）",
+      "item": {
+        "clause": "7.4",
+        "text": "未经甲方书面同意，乙方不得将本合同项下义务转委托第三方履行",
+        "risk": "中",
+        "boundary": "可让至允许分包但须事先书面通知→底线须保留我方审核权→破线升级决策"
+      },
+      "expect": {
+        "concession": "conditional",
+        "chain_step": 2,
+        "redline": false
+      }
+    }
+  ]
+}

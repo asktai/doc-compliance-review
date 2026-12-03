@@ -43,7 +43,7 @@ _sys.dont_write_bytecode = True
   确需连同私有库一起打包（如企业内部留档）时，须显式加 --include-private，脚本会打印醒目警告，
   并在打包后复查包内是否混入内控口径文件。
 
-  **例外只有一件：`private/_template-*.md` 样板随包**（v3.47.10）。样板是"照着填"的格式示范
+  **例外只有一类：`private/_template-*.md` 样板随包**（v3.47.10 起）。样板是"照着填"的格式示范
   （含一条打样规则），不含任何企业口径；不随包则 SKILL 与 README 里"模板见 private/_template-…"
   就是空承诺，使用者装完照着找不到。**样板入包、口径不入包**，二者由文件名前缀区分，
   不靠人记：`private/` 下只有 `_template-` 打头的文件进包，其余一律排除。
@@ -135,7 +135,7 @@ PRIVATE_DIR = "private"
 # 判断靠**文件名前缀**，不靠人记，也不靠目录白名单（后者漏一个就是一次外泄）。
 PRIVATE_KEEP_PREFIX = "_template-"
 # 私有库样板两件（v3.47.10）：必须随包，缺一即出包自检失败。
-PRIVATE_TEMPLATES = ("_template-rules.md", "_template-meta.md")
+PRIVATE_TEMPLATES = ("_template-rules.md", "_template-meta.md", "_template-decision-profile.md")
 EXCLUDE_DIRS = {"_归档", "_分发包", "_发布包", "测试合同", "__pycache__"}
 EXCLUDE_FILES = {"regression-report-V2.0.0.md",
                  # 本机跑冒烟的产物：随包会把**作者机器**的冒烟结果带给使用者，
