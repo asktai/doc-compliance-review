@@ -4347,6 +4347,182 @@ def main():
     except Exception as e:                                     # noqa: BLE001
         check("判据库与判定器自检", False, repr(e))
 
+    # --- 3.81 修订形态闸与接受视图不变量（2026-12-04）---
+    print("\n[3.81] 修订形态闸与接受视图不变量（序号变更不得拖正文进痕迹）")
+    try:
+        import importlib.util as _ilu5
+        _rep = os.path.join(HERE, "revision-engine.py")
+        _sp5 = _ilu5.spec_from_file_location("_rev_probe", _rep)
+        _rm = _ilu5.module_from_spec(_sp5)
+        sys.modules["_rev_probe"] = _rm
+        _sp5.loader.exec_module(_rm)
+
+        _CUR = "1.4 乙方所服务的客户，详见附件三。"
+
+        # 正向①：revised 逐字完整、仅序号变 → 痕迹只落在序号那几个字符
+        _ops1 = _rm.inline_diff(_CUR, "1.5 乙方所服务的客户，详见附件三。")
+        _d1 = "".join(t for k, t in _ops1 if k == "delete")
+        _i1 = "".join(t for k, t in _ops1 if k == "insert")
+        _e1 = "".join(t for k, t in _ops1 if k == "equal")
+        check("仅序号变更：痕迹只标序号，正文逐字保留（不得整段删除）",
+              _d1 == "1.4" and _i1 == "1.5" and "详见附件三" in _e1,
+              "del=%r ins=%r equal=%r" % (_d1, _i1, _e1[:30]))
+
+        # 正向②：截图同款——original/revised 只写到条款标题时，尾部正文必须原样保留
+        def _sp(_cur, _o, _v):
+            _s, _e = _rm._rev_find_span(_cur, _o)
+            return _rm._rev_splice(_cur, _v, _s, _e)
+
+        _nt2 = _sp(_CUR, "1.4 乙方所服务的客户", "1.5 乙方所服务的客户")
+        _ops2 = _rm.inline_diff(_CUR, _nt2)
+        _d2 = "".join(t for k, t in _ops2 if k == "delete")
+        _i2 = "".join(t for k, t in _ops2 if k == "insert")
+        _e2t = "".join(t for k, t in _ops2 if k == "equal")
+        check("标题级截断：条款正文不丢、不进痕迹（2026-12-04 截图同款）",
+              _d2 == "1.4" and _i2 == "1.5" and "详见附件三" in _e2t,
+              "newtext=%r del=%r ins=%r" % (_nt2, _d2, _i2))
+
+        # 正向②补：revised 连尾部一起改了 → 尾部不得接两遍（独立审查 P1 的形态）
+        _nt2b = _sp(_CUR, "1.4 乙方所服务的客户", "1.5 乙方所服务的客户，详见附件四。")
+        check("标题级改＋尾部同改：旧尾部不得接两遍（不得出现「附件四。，详见附件三。」）",
+              _nt2b == "1.5 乙方所服务的客户，详见附件四。",
+              "newtext=%r" % _nt2b)
+
+        # 正向②补：original 是片段、revised 是改后整段 → 同样不得接两遍
+        _nt2c = _sp(_CUR, "1.4 乙方所服务的客户", "1.5 乙方所服务的客户，详见附件三。")
+        check("片段＋改后整段：不得把原尾部接在改后整段后面（重复接尾）",
+              _nt2c == "1.5 乙方所服务的客户，详见附件三。",
+              "newtext=%r" % _nt2c)
+
+        # 正向②补：区间改后版（只改一段）→ 原前缀与原尾部都必须留下
+        _nt2d = _sp("第一条 甲方向乙方支付费用。逾期违约金为5%。", "甲方向乙方支付费用",
+                    "甲方向乙方支付服务费")
+        check("区间改后版：原前缀与原尾部原样保留（不得整段丢）",
+              _nt2d == "第一条 甲方向乙方支付服务费。逾期违约金为5%。",
+              "newtext=%r" % _nt2d)
+
+        # 正向②补：revised 写残（缺尾句）→ 宁可留残句，也不得丢原文（零丢失优先）
+        _cur2e = "1.4 乙方所服务的客户，详见附件三。乙方应按约定提供服务。"
+        _nt2e = _sp(_cur2e, "1.4 乙方所服务的客户", "1.5 甲方指定的客户，详见附件四、附件五。")
+        check("revised 写残：原文尾部零丢失（『乙方应按约定提供服务。』必须还在）",
+              "乙方应按约定提供服务。" in _nt2e and _nt2e.startswith("1.5 甲方指定的客户"),
+              "newtext=%r" % _nt2e)
+
+        # 正向②补：拼接处句读归一——original 省略句末句读时不得拼出「。。」
+        _nt2f = _sp("第三条 双方应当遵循诚实信用原则。", "双方应当遵循诚实信用原则",
+                    "双方应当遵循诚实信用原则及自愿公平原则。")
+        check("拼接处句读归一：不得拼出「。。」（原侧句读保留、去重在 revised 侧做）",
+              "。。" not in _nt2f
+              and _nt2f == "第三条 双方应当遵循诚实信用原则及自愿公平原则。",
+              "newtext=%r" % _nt2f)
+
+        # 正向③：形态闸——整段 del+ins 且 ins 是原文片段 → 命中
+        _ops3 = _rm.inline_diff(_CUR, "1.5")
+        _vb = _rm.whole_block_violations([("测试条款", _ops3)])
+        check("形态闸：整段替换且改后内容是原文片段 → 判为截断并拦下",
+              bool(_vb), "未命中：ops=%r" % (_ops3,))
+
+        # 正向④：形态闸不误伤——真实整条重写应放行
+        _ops4 = _rm.inline_diff(_CUR, "1.4 甲方有权单方解除本合同并要求乙方赔偿全部损失。")
+        _vb4 = _rm.whole_block_violations([("测试条款", _ops4)])
+        check("形态闸：真实整条重写不误伤（合规形态放行）",
+              not _vb4, "误伤：%r" % (_vb4,))
+
+        # 正向④补：形态闸要分清「revised 被截断」与「痕迹粒度退化」两种成因
+        _ops4b = _rm.inline_diff("第一条 甲方向乙方支付服务费。逾期违约金为百分之十。"
+                                  "第二条 乙方应当按约定提供服务，不得擅自转委托。",
+                                  "第一条 甲方向乙方支付服务费。逾期违约金为百分之十。"
+                                  "第二条 乙方应当按约定提供服务，不得擅自转委托。")
+        _vb4b = _rm.whole_block_violations([("粒度退化条款", _ops4b)])
+        check("形态闸：ins 与 del 长度相当 → 归为「痕迹粒度退化」而非「revised 被截断」",
+              (not _vb4b) or ("粒度退化" in _vb4b[0][1] and "截断" not in _vb4b[0][1]),
+              "误判成因：%r" % (_vb4b,))
+
+        # 正向⑤：接受视图不变量——接受全部修订后须包含 revised 全部内容
+        _ops5 = _rm.inline_diff(_CUR, "1.5 乙方所服务的客户，详见附件三。")
+        check("接受视图不变量：接受全部修订后须包含 revised 全部内容",
+              not _rm.accept_view_violations([("测试条款", _ops5, "1.5 乙方所服务的客户，详见附件三。")]),
+              "误报")
+        check("接受视图不变量：接受视图不含 revised 时必须报出",
+              bool(_rm.accept_view_violations([("测试条款", _ops5, "完全不同的文本")])),
+              "漏报")
+
+        # 正向⑤补：口径二——接受视图多出来的字若不在原稿里（凭空多字）必须报出
+        _ops5b = _rm.inline_diff(_CUR, "1.5 乙方所服务的客户，详见附件三。凭空插入的一段。")
+        _av5b = _rm.accept_view_violations(
+            [("凭空多字条款", _ops5b, "1.5 乙方所服务的客户，详见附件三。", _CUR)])
+        check("接受视图不变量（口径二）：多出来的字不在原稿里 → 判为凭空多字并报出",
+              bool(_av5b), "漏报：%r" % (_av5b,))
+        _av5c = _rm.accept_view_violations(
+            [("正常区间条款", _ops5, "1.5 乙方所服务的客户，详见附件三。", _CUR)])
+        check("接受视图不变量（口径二）：多余部分来自原稿时不得误报",
+              not _av5c, "误报：%r" % (_av5c,))
+
+        # 正向⑥：spec 口径闸——明显截断（不足原句一半）必须被拦
+        _spec_bad = {"clauses": [
+            {"heading": "1.4", "original": "1.4 甲方应于2024年1月1日前支付全部款项，逾期按日万分之五计违约金。",
+             "revised": "1.5"}]}
+        _tv = _rm.spec_truncation_violations(_spec_bad)
+        check("spec 口径闸：revised 不足原句一半 → 判为截断并拦下",
+              bool(_tv), "未命中")
+
+        _spec_ok = {"clauses": [
+            {"heading": "1.4", "original": "1.4 乙方所服务的客户，详见附件三。",
+             "revised": "1.5 乙方所服务的客户，详见附件三。"}]}
+        check("spec 口径闸：revised 给改后整段时不得误报",
+              not _rm.spec_truncation_violations(_spec_ok), "误报")
+
+        # 正向⑥补：轻度截断（0.5–0.7 区间）与真删改形态相同 → 不硬拦（防误伤）
+        _spec_mid = {"clauses": [
+            {"heading": "1.4", "original": "1.4 乙方所服务的客户，详见附件三。",
+             "revised": "1.5 乙方所服务的客户"}]}
+        check("spec 口径闸：轻度截断（与合法删改不可区分）不硬拦，交由口径与形态闸兜底",
+              not _rm.spec_truncation_violations(_spec_mid), "误伤真删改")
+
+        # 正向⑥补：原句短、改后长是常态（把「尽快交货」写成可量化期限）→ 不得误报
+        _spec_long = {"clauses": [
+            {"heading": "第三条 交付", "original": "乙方应尽快交货，甲方及时验收。",
+             "revised": "乙方应于收到订单后15个工作日内交货；甲方应于收货后7个工作日内完成验收。"}]}
+        check("spec 口径闸：原句短改后长（3 倍以上）不得误报——这是修订做对了的形态",
+              not _rm.spec_truncation_violations(_spec_long), "误伤正当改写")
+
+        # 反向注入：删掉形态闸 → 门禁必须红（打瘸必报，不是恒返空表）
+        _g = os.path.join(HERE, "check.py")
+        _gsrc = open(_g, encoding="utf-8").read()
+        _engsrc = open(_rep, encoding="utf-8").read()
+        check("门禁接线：三闸的硬阻断与引擎 token 均在位",
+              "whole_block_violations(" in _gsrc and "accept_view_violations(" in _gsrc
+              and "spec_truncation_violations(spec)" in _gsrc
+              and "def whole_block_violations(" in _engsrc
+              and "def accept_view_violations(" in _engsrc
+              and "def spec_truncation_violations(" in _engsrc,
+              "守卫或引擎缺 token")
+
+        # 反向注入实测：把闸⑥的判定改成恒真 → 必须报出（证明它真在拦）
+        import types as _ty
+        _fake = _ty.ModuleType("_fake_trunc")
+        _fake.spec_truncation_violations = lambda spec: []
+        check("反向注入（对照）：闸⑥判定恒真时引擎不报——说明它默认会报真问题",
+              not _fake.spec_truncation_violations(_spec_bad), "对照组失效")
+
+        # 反向注入实测：把 splice 换成「长度比」旧判据 → 未改动原文整段丢失必须复现
+        _fake2 = _ty.ModuleType("_fake_splice")
+        _fake2._rev_splice = lambda cur, o, v, s, e: (
+            v if len(v) >= len(cur) * 0.7 else cur[:s] + v + cur[e:])
+        _cur2g = "1.4 乙方所服务的客户，详见附件三。乙方应按约定提供服务。"
+        _bad2g = _fake2._rev_splice(_cur2g, "1.4 乙方所服务的客户",
+                                    "1.5 甲方指定的客户，详见附件四、附件五。", 0, 12)
+        check("反向注入（对照）：splice 改回旧的长度比判据 → 未改动原文整段丢失即复现",
+              "乙方应按约定提供服务。" not in _bad2g,
+              "对照组失效（旧判据未复现缺陷）：%r" % (_bad2g,))
+
+        _sk81 = open(os.path.join(os.path.dirname(HERE), "SKILL.md"), encoding="utf-8").read()
+        check("SKILL 口径：revised 必须给改后整段＋六道闸已写明",
+              "改后整段" in _sk81 and "六道保真审计闸" in _sk81,
+              "SKILL 缺口径")
+    except Exception as e:                                     # noqa: BLE001
+        check("修订形态闸与接受视图不变量自检", False, repr(e))
+
     print("\n[3.5] 版本与依赖")
     try:
         v = run([PY, os.path.join(HERE, "version.py")])

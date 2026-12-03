@@ -1763,8 +1763,8 @@ def check_revision_engine():
 
     真出过的事：修订稿把**没改动的内容也整段删除重写**，审查元语混进条款文本，
     不符合 WPS/MS Office 修订规则。三层失守：规则无逐字口径、diff 退化不报警、
-    产出零校验。现归集单一真源＋三道审计闸（元语混入/diff 恒等/拒绝全部修订==原稿），
-    任一命中即硬阻断不出件（退码 2）。守卫两头查：
+    产出零校验。现归集单一真源＋六道审计闸（元语混入/diff 恒等/拒绝全部修订==原稿/
+    形态闸/接受视图不变量/spec 口径闸），任一命中即硬阻断不出件（退码 2）。守卫两头查：
       正向：引擎存在、doc-ir/make-docx 引用、三道闸与硬阻断挂点在、SKILL 口径 token 齐；
       反向：保真机制不得在 doc-ir/make-docx 里留旧副本（归集后各养一份＝漂移温床）。
     """
@@ -1786,6 +1786,11 @@ def check_revision_engine():
         ("def verify_trackchanges(", "保真审计③出件前自检缺失"),
         ("def reject_all_text(", "「拒绝全部修订」重建文本缺失"),
         ("def snapshot_texts(", "注入前原稿快照缺失"),
+        ("def whole_block_violations(", "保真审计④形态闸缺失（整段重写无法识别）"),
+        ("def accept_view_violations(", "保真审计⑤接受视图不变量缺失"),
+        ("def accept_view(", "「接受全部修订」重建文本缺失"),
+        ("def spec_truncation_violations(", "保真审计⑥spec 口径闸缺失（revised 截断查不出）"),
+        ("def _rev_splice(", "修订片段拼接函数缺失（2026-12-04 尾部丢失缺陷的修复点）"),
     ):
         if tok not in eng:
             err("revision-engine.py 缺「%s」：%s" % (tok, why))
@@ -1800,6 +1805,10 @@ def check_revision_engine():
         ("ops_identity_ok(", "保真审计②未挂（diff 恒等不查）"),
         ("verify_trackchanges(paras, snaps)", "保真审计③未挂（拒绝全部修订≠原稿不拦）"),
         ("snapshot_texts(paras)", "注入前原稿快照缺失（审计③无基准线）"),
+        ("whole_block_violations(", "保真审计④未挂（整段重写无法识别）"),
+        ("accept_view_violations(", "保真审计⑤未挂（改后定稿对不对无从查）"),
+        ("spec_truncation_violations(spec)", "保真审计⑥未挂（revised 截断无从拦）"),
+        ("_rev_splice(", "修订片段拼接未走引擎（尾部丢失缺陷会复现）"),
     ):
         if tok not in (mk or ""):
             err("make-docx.py 缺「%s」：%s" % (tok, why))
@@ -1810,6 +1819,8 @@ def check_revision_engine():
         ("未改动的原句必须保留、不产生修订", "修订形态铁律未写"),
         ("审查元语", "元语禁令未写"),
         ("退码 2", "硬阻断处置未写"),
+        ("改后整段", "revised 必须给改后整段的口径未写（只写序号/标题会把正文拖进痕迹）"),
+        ("六道保真审计闸", "审计闸数量未同步（新增④形态闸⑤接受视图不变量⑥spec口径闸）"),
     ):
         if tok not in (sk or ""):
             err("SKILL.md 缺「%s」：%s" % (tok, why))
@@ -1818,7 +1829,7 @@ def check_revision_engine():
         err("make-docx.py 仍残留 _rev_norm 副本——保真机制已归集引擎，不得各养一份")
     if "def _units(" in (di or ""):
         err("doc-ir.py 仍残留 _units 副本——细粒度 diff 已归集引擎，不得各养一份")
-    info("保真修订引擎在（单一真源/三道审计闸/硬阻断退码2/SKILL 口径/无旧副本）")
+    info("保真修订引擎在（单一真源/六道审计闸/硬阻断退码2/SKILL 口径/无旧副本）")
 
 
 def check_quick_review():
@@ -2379,7 +2390,7 @@ def check_doc_number_caliber():
     # 「README 通用库 N 条」两种措辞——实测 SKILL.md 5 行全漏。而 README 对外写着
     # 「规则条数（159 条）已纳入常驻校验」（见 check_rules_meta 与 README 末节），
     # 承诺大于实际（25.3：承诺有例外必须写进句子）。
-    # 难点在**措辞**不在数值：`N 条` 满文档都是（20 部法 725 条、民法典第 585 条、
+    # 难点在**措辞**不在数值：`N 条` 满文档都是（22 部法 849 条、民法典第 585 条、
     # PIPL 73 条、几条规则…），裸正则必假红。故只认下列**明确指涉规则条数**的措辞。
     # **宁漏不假红**：漏了只是覆盖不足（已在 README 写明覆盖到哪些措辞），
     # 假红会让人干脆把守卫关掉（12.5.9「噪声冒充红线 → 脱敏」）。
@@ -2449,7 +2460,7 @@ def check_doc_number_caliber():
                         ctx = line[max(0, m.start() - 20):m.end() + 12]
                         if "AI味" in ctx or "ai-tells" in ctx:
                             continue          # 去AI味规则库另有真源（33 条），不属本条
-                        # 法条豁免只认**句式**，不认"附近有法字"（I6）：`部法 725 条`／`第 585 条`。
+                        # 法条豁免只认**句式**，不认"附近有法字"（I6）：`部法 849 条`／`第 585 条`。
                         # 强措辞不豁免——那种话不可能是法条。
                         if not strong and re.search(r"(?:部法|第)\s*\**\s*%d\s*\**\s*条" % v, ctx):
                             continue

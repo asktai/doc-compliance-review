@@ -232,6 +232,250 @@ def ops_identity_ok(ops, old, new):
     return o == (old or "") and n == (new or "")
 
 
+# ---------------------------------------------------------------- 保真审计·闸④ 形态闸
+# 查的是「痕迹长什么样」，与前三闸维度不同：前三闸查数值自洽，本闸查**语义正当性**。
+#
+# 为什么必须有（2026-12-04 使用者实证截图）：
+#   条款正文一字未改、只是序号变了（插入一条导致后续序号整体下移），修订稿里却出现
+#   「整段删除气泡＋整段插入」，删除气泡写着完整条款正文——使用者原话：「删除一段文字
+#   再插入一模一样的文字，仅仅是修改个序号，不应该修改序号后面的文字啊」。
+#
+#   根因不在 inline_diff：**引擎在 revised 逐字完整时本来就只标序号**
+#   （实测 ops＝delete '1.3'／insert '1.4'／equal 其余，端到端出件为 [-1.3][+1.4]）。
+#   触发整段退化的是 spec 的 revised 被截断——此时 splice 出的 newtext 与原段相似度骤降，
+#   inline_diff 走整段替换，正文被拖进痕迹。
+#
+#   所以本闸不判「相似度高不高」，判「**改后内容是不是原文的一部分**」：
+#   整段 del＋ins 形态下，若 ins 几乎全都能在 del 里找到（ins ⊆ del），
+#   说明所谓「改后内容」其实是原文的某个片段——这不是重写，是**截断**。
+#   真正的整条重写，ins 是全新内容，与 del 无对应关系（实测覆盖率仅 0.22–0.24）。
+#
+# 阈值取值（实测校准）：
+#   · 截断场景（ins 是原文片段）覆盖率 ＝ 0.67
+#   · 真实整条重写覆盖率 ＝ 0.22–0.24
+#   取 0.55：真实重写远低于它、不会误伤；截断高于它、必被拦。
+_WHOLEBLOCK_SUBSET = 0.55
+
+
+def _ops_is_whole_block(ops):
+    """ops 是否呈「整段删除＋整段插入」形态（无 equal 残留）。
+
+    判据：序列里恰有一组 delete／insert，且不存在任何 equal 段——即该段被整体换掉，
+    而不是「改了其中几个字」。返回 (del_text, ins_text)，非该形态返回 None。
+    """
+    kinds = [k for k, _ in ops]
+    if "equal" in kinds:
+        return None
+    if kinds.count("delete") != 1 or kinds.count("insert") != 1:
+        return None
+    d = "".join(t for k, t in ops if k == "delete")
+    i = "".join(t for k, t in ops if k == "insert")
+    if not d or not i:
+        return None
+    return d, i
+
+
+def _subset_cover(big, small):
+    """small 有多大比例能在 big 中找到（作为子序列匹配）。"""
+    sm = difflib.SequenceMatcher(None, big, small, autojunk=False)
+    matched = sum(b.size for b in sm.get_matching_blocks())
+    return matched / max(len(small), 1)
+
+
+def whole_block_violations(spec_ops):
+    """形态闸：返回 [(条款, 说明)]，空表＝通过。
+
+    spec_ops：[(条款名, ops)]，由编排器在注入时收集。
+    命中＝整段 del＋ins，且 ins 几乎全都能在 del 中找到（＝改后内容其实是原文片段，
+    属截断而非重写）——即「未改动内容被整段标成了改动」。
+
+    **命中后还要分清两种成因，给出的处置建议完全不同**（2026-12-04 增补）：
+      · **截断型**（ins 明显短于 del）：spec 的 revised 被截断，只写了改动部分。
+        → 处置：让 AI 补出「改后整段」。
+      · **粒度退化型**（ins 与 del 长度相当）：同一段里改动过多，inline_diff 的
+        max_ops（碎片过多）或 thr（相似度过低）保护把痕迹压成了整段替换。
+        → 处置：拆成多条小改，别在一段里铺开大量修改。
+    两者都是硬阻断，但**误判方向不同**——把粒度退化说成「revised 被截断」，
+    会把使用者引向错误的修复方向。
+    """
+    out = []
+    for name, ops in (spec_ops or []):
+        wb = _ops_is_whole_block(ops or [])
+        if not wb:
+            continue
+        d, i = wb
+        cover = _subset_cover(d, i)
+        if cover <= _WHOLEBLOCK_SUBSET:
+            continue
+        if len(i) < len(d) * _WHOLEBLOCK_TRUNC_RATIO:
+            out.append((name, "整段删除＋整段插入，且「改后内容」的 %.0f%% 都能在原文中找到"
+                             "——这不是重写，是 revised 被截断（疑似把未改动内容标成了改动）"
+                             % (cover * 100)))
+        else:
+            out.append((name, "整段删除＋整段插入，且「改后内容」的 %.0f%% 都能在原文中找到，"
+                             "但改后长度与原文相当——这是**痕迹粒度退化**（同一段里改动过多，"
+                             "差异序列碎片过多被压平），不是 revised 被截断"
+                             % (cover * 100)))
+    return out
+
+
+# 整段形态下，ins 短于 del 的多少即判为「截断型」（否则归入「粒度退化型」）。
+# 0.8 的由来：截断场景实测 ins 只有 del 的三分之一上下（12/38≈0.32），
+# 粒度退化场景 ins 与 del 长度相当（比值 ≥0.95）。
+_WHOLEBLOCK_TRUNC_RATIO = 0.8
+
+
+# ---------------------------------------------------------------- 保真审计·闸⑥ spec 口径（生成前）
+# 闸④⑤都是**事后**的：痕迹已经算出来才发现不对。有一类错它们抓不到——
+# **AI 把 revised 截断了**（只给「新序号＋条标题」，不给改后整段）。
+# 此时引擎忠实地按 revised 执行：接受视图确实等于 revised，两闸都放行；
+# 但条款正文已经不在 revised 里，引擎无从知道那些字没改，只能把它们标成改动。
+#
+# 例：原稿「1.4 乙方所服务的客户，详见附件三。」
+#     revised「1.5 乙方所服务的客户」（正文没了）
+#     → 引擎把「，详见附件三。」整段标成删除——正是 2026-12-04 截图的形态。
+#
+# 本闸在**生成前**查 spec 本身：revised 相对 original 若短得不成比例，
+# 且短掉的部分**不是**一次合法删改能解释的 → 判为截断，硬阻断并指名道姓地说明。
+#
+# 判据用「长度比」：len(revised) / len(original) 低于 _SPEC_TRUNC_RATIO 即疑截断。
+# 阈值 0.5：合法删改不会砍掉原条款一半以上文字（那属于整条重写，走 revised 整段给全）。
+# 同理，revised 远长于 original（> 2.5 倍）也判为异常——多半是把别处文字粘进来了。
+
+
+def spec_truncation_violations(spec):
+    """返回 [(条款, 说明)]，空表＝通过。
+
+    **判据只能是长度比，不做更聪明的推断**——这是刻意的取舍：
+    「revised 截断了条款尾部」与「revised 合法地删掉了条款尾部」在 spec 文本上**形态完全相同**
+    （原句单元改写后必然不再逐字存在，逐单元比对无法区分）。引擎能拿到的只有长度，
+    拿不到 AI 的本意。故：
+      · 长度比**明显**异常（不足一半／超过 2.5 倍）→ 硬拦，这是无须猜测的确定性异常；
+      · 长度比只是偏低（如标题级截断 0.63）→ **不拦**，因为合法的删改也会落到这个区间，
+        硬拦会误伤真删改。防线放在别处：SKILL 的「revised 给改后整段」口径
+        ＋ 闸④形态闸（截断到极致的整段形态必被拦）。
+    """
+    out = []
+    for c in (spec or {}).get("clauses") or []:
+        o = (c.get("original") or "").strip()
+        v = (c.get("revised") or "").strip()
+        if not o or not v:
+            continue
+        h = (c.get("heading") or o[:16] or "（无标题条款）").strip()
+        # 原句太短时不判：短句本就可以被改写得很长或很短（"第三条"→"第三条 交付"），
+        # 长度比在小基数上噪声极大；且短 original 多半是「定位不到」的条款，
+        # 那条路由既有的「定位失败→降级标注」流程处理，不该被本闸提前拦。
+        if len(o) < _SPEC_MIN_ORIG_LEN:
+            continue
+        ratio = len(v) / max(len(o), 1)
+        if ratio < _SPEC_TRUNC_RATIO:
+            out.append((h, "revised 只有 original 的 %.0f%%（%d 字 → %d 字）——"
+                           "疑似只写了改动部分、漏掉了改后整段；条款正文会因此被整段标成删除。"
+                           "revised 必须给该条款的**改后整段**（含序号、含未改动的原句）"
+                           % (ratio * 100, len(o), len(v))))
+    return out
+
+
+# revised 相对 original 的长度比下界：低于此值判为截断（硬拦）。
+# 0.5 的取舍：合法删改不会砍掉原条款一半以上文字；而「只写标题」这类
+# 轻度截断落在 0.5–0.7 区间，与真删改无法区分，故不硬拦（见函数 docstring）。
+_SPEC_TRUNC_RATIO = 0.5
+# original 短于此字数时不做长度比判定（小基数噪声大，且多为定位失败的条款）。
+_SPEC_MIN_ORIG_LEN = 12
+#
+# **没有上界（膨胀不拦）**：原句短、改后长是常态——把「乙方应尽快交货，甲方及时验收。」
+# 写成可量化的「乙方应于收到订单后15个工作日内交货；甲方应于收货后7个工作日内完成验收……」
+# 是 15 字 → 52 字（3.47 倍），这是**修订做对了**的典型形态，不是异常。
+# 曾设「>2.5 倍判为粘错」，实测把这类正当改写全拦了——已撤。
+
+
+# ---------------------------------------------------------------- 保真审计·闸⑤ 接受视图不变量
+def accept_view(ops):
+    """「接受全部修订」视角下的文本：equal＋insert（剔除 delete）。
+
+    使用者在 Word/WPS 里点「接受所有修订」看到的就应是**改后定稿**——
+    本函数是它的机器等价物。
+    """
+    return "".join(t for k, t in (ops or []) if k in ("equal", "insert"))
+
+
+def accept_view_violations(spec_ops):
+    """闸⑤：返回 [(条款, 期望, 实得)]，空表＝通过。
+
+    **本闸是六道闸里唯一直接对着「改后定稿应该长什么样」的**——前四闸查的是痕迹自身的
+    数值自洽（reject 视图回原样），恒等式成立与否跟「改对了没有」无关。故本闸补上
+    这一维。
+
+    两道口径（2026-12-04 定稿，经独立审查复核后增补第二道）：
+
+    **口径一·包含**：接受全部修订后的文本，必须**包含** spec.revised 的全部内容。
+
+    为什么不是「逐字等于」：revised 可能是**区间改后版**（只改条款里的一段），
+    此时接受视图＝「原前缀＋revised＋原尾部」，本就与 revised 不相等——逐字相等会误报。
+    为什么不是「以 revised 开头」：区间改后版的原前缀会被保留，接受视图以**前缀**开头，
+    不是以 revised 开头——同样误报（独立审查实测「第一条 甲方向乙方支付费用。」改
+    「支付服务费」一例即被误拦）。
+
+    **包含**判定兼容三种情形：
+      · revised 是改后整段 → 接受视图＝revised，包含成立；
+      · revised 是区间改后版 → 接受视图含 revised 这一段，包含成立；
+      · revised 被截断／定位错位 → 接受视图丢了 revised 的内容，包含不成立 → 报出。
+
+    **口径二·无凭空**（2026-12-04 增补，独立审查指出「包含」口径对重复无鉴别力后补）：
+    接受视图里**相对 revised 多出来的那部分，必须逐字来自原稿段落**。
+    多出来的部分正常情况下只可能是「原前缀＋原尾部」（未改动的原文）；
+    若是凭空造出来的字、或痕迹落到了不相干的段落，就抓得到。
+
+    **口径二为什么不会误伤**：它只在口径一已通过（即 want 是 got 的**连续子串**）时
+    才跑，此时「多出来的部分」＝got 去掉 want 剩下的头尾两段，位置是确定的，
+    不依赖 diff 对齐——不依赖对齐就不会有「对齐切错、把 revised 自己的新文字
+    误判成多余」的误伤（2026-12-04 实测：把 want 对 got 做字符级 diff 取
+    insert 段的做法，在 legit 的整段改写场景会把 revised 自身的新字误判为多余）。
+
+    **口径二抓不到什么**（说清楚，免得误以为它是万能闸）：
+    「尾部被接两遍」这类错，重复的那一段本身就是原文，来源合法 → 口径二放行。
+    该类错已由 _rev_splice 的「最小改动量」判据从源头根治（见其 docstring），
+    并有专项冒烟用例守着（3.81 组）。
+
+    spec_ops 的元素支持两种形态：
+      · (条款名, ops, revised)         —— 只跑口径一；
+      · (条款名, ops, revised, 原段落) —— 两道口径都跑（编排层拿得到原段落）。
+    返回项为 (条款名, 期望, 实得, 原因)。
+    """
+    out = []
+    for item in (spec_ops or []):
+        name, ops, want = item[0], item[1], item[2]
+        orig = item[3] if len(item) > 3 else None
+        got = accept_view(ops)
+        want = want or ""
+        if not want:
+            continue
+        if want not in got:
+            out.append((name, want, got, "接受视图未包含 revised 的全部内容"
+                        "（revised 被截断、或痕迹落错了位置）"))
+            continue
+        if orig:
+            for seg in _extra_beyond(got, want):
+                if seg and seg not in orig:
+                    out.append((name, want, got,
+                                "接受视图多出「%s」——这段字既不在 revised 里、也不在原稿里，"
+                                "是凭空多出来的" % seg[:40]))
+                    break
+    return out
+
+
+def _extra_beyond(got, want):
+    """got 中相对 want 多出来的片段。
+
+    **只在 want 是 got 的连续子串时调用**（闸⑤口径一的先决条件），
+    故用字符串定位即可确定位置，不做 diff 对齐——避免对齐误差带来的误判。
+    """
+    if not got or not want or want not in got:
+        return []
+    i = got.find(want)
+    return [got[:i], got[i + len(want):]]
+
+
 # ---------------------------------------------------------------- 原稿级修订注入
 # 自 make-docx.py 逐字迁入（v3.47.15），算法一字未动。在原稿既有 run 之间插痕迹，
 # 段落属性（pPr）与样式一概不动；定位不到**绝不猜**——猜错会把修订痕迹打到不相干的
@@ -473,15 +717,104 @@ def _rev_find_span(cur, o):
     j = nc.find(no_)
     if j < 0:
         return -1, -1
-    # 把归一化下标映射回原文下标
-    idx_map, k = [], 0
-    for ch in cur:
-        if not re.match(r"[\s\u3000]", ch):
+    # 把归一化下标映射回原文下标。
+    #
+    # 2026-12-04 修正：原实现建索引映射时按**原文**字符数递增（k 每字符 +1），
+    # 却拿它去索引**归一化后**的坐标——NFKC 归一化会把全角字符折成半角、可能改变字符
+    # 个数（如 ︰→: 之类），于是归一化坐标与 idx_map 错位，取到的 span 是错的。
+    # 实测随机样本中 165/4000 例取错 span，表现为「明明该条款却定位不上」→ 漏改或改错段。
+    # 修法：索引映射与 _rev_norm 用**同一套归一化规则**逐字符构建——
+    # 对每个原文字符先做 NFKC 归一化，再去空白，得到它归一化后的坐标；
+    # 若该字符归一化后为空（纯空白），则不占坐标。
+    idx_map = []
+    for k, ch in enumerate(cur):
+        for ch2 in unicodedata.normalize("NFKC", ch):
+            if re.match(r"[\s\u3000]", ch2):
+                continue
             idx_map.append(k)
-        k += 1
     if j >= len(idx_map) or j + len(no_) - 1 >= len(idx_map):
         return -1, -1
     return idx_map[j], idx_map[j + len(no_) - 1] + 1
+
+
+def _change_cost(a, b):
+    """a→b 的改动量（删除字符数＋插入字符数）。**越小＝改动越少。**
+
+    用 difflib 的字符级对齐算：equal 段不计，非 equal 段按「删掉的字数＋加的字数」累计。
+    字符级而非句子级，是因为要的是「这份稿子被改动得有多厉害」的量化口径，
+    与 inline_diff 的切分粒度无关——inline_diff 切得再碎，代价也是同一批字符。
+    """
+    if a == b:
+        return 0
+    sm = difflib.SequenceMatcher(None, a or "", b or "", autojunk=False)
+    cost = 0
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag != "equal":
+            cost += (i2 - i1) + (j2 - j1)
+    return cost
+
+
+# 拼接处可能出现的重复句读：revised 侧去重时只认这一类。
+_SPLICE_PUNCT = "。，、；：？！,.;:?!"
+
+
+def _splice_dedup(head, v, tail):
+    """拼接处标点归一：**原侧保留、revised 侧去重**。
+
+    定位到的 original 区间边界与 revised 的边界未必对齐——AI 引用原句时常把句末
+    句读省掉（original「双方应当遵循诚实信用原则」／revised「……及自愿公平原则。」），
+    于是拼接后会冒出「。。」这种双句读。
+
+    **为什么去 revised 侧而不是原侧**：原侧是「未改动内容」，动它会留下一枚
+    「删除原文标点」的痕迹噪声，且与保真审计③（拒绝全部修订须逐字回到原稿）冲突；
+    revised 侧多出来的那一个句读是冗余的，删掉它后整段仍由原侧收尾，痕迹干净。
+
+    返回修订后的 revised 文本。
+    """
+    if head and v and head[-1] in _SPLICE_PUNCT and v[0] == head[-1]:
+        v = v[1:]
+    if tail and v and v[-1] in _SPLICE_PUNCT and tail[0] == v[-1]:
+        v = v[:-1]
+    return v
+
+
+def _rev_splice(cur, v, s, e):
+    """把 revised 拼回原段落。**2026-12-04 重写：判据由「长度比」改为「最小改动量」。**
+
+    **为什么不能用长度比判「改后整段 vs 区间改后版」**（v3.51.0 曾经的 0.7 阈值）：
+    长度比与内容形态无关，阈值取哪边都会错——0.7 偏低时把「区间改后版」误判成整段，
+    未改动的原文整段丢失（独立审查 P1 实证）；调高则把截断型 spec 放过去。
+    长度比这类「拍一个数」的判据在本处没有可靠的分界线。
+
+    **新判据：取「改动最少」的那个拼法**。这是本引擎的第一原则——
+    「未改动内容零丢失零改写」——的直接机械化：
+      · 候选 A（区间拼）：cur[:s] + revised + cur[e:]——原前缀、原尾部原样保留；
+      · 候选 B（整段拼）：revised——原前缀、原尾部一并交给 revised 承担。
+      · 用字符级 diff 算两稿对原稿的改动量，**取小的那个**。
+
+    为什么它能同时解决两类相反的错误：
+      · revised 只是片段（标题级）→ B 会把未改动的正文整段丢掉，改动量必然更大 → 取 A；
+      · revised 是改后整段（含新尾部）→ A 会把旧尾部接两遍，改动量必然更大 → 取 B；
+      · revised 与原稿重合度高 → B 的改动量最小 → 取 B（正文逐字保留）；
+      · revised 缺尾句（写残了）→ B 会丢原文尾巴，改动量更大 → 取 A（宁可留残句，不丢原文）。
+
+    实测十例全对（2026-12-04）：截图同款取 A 且正文完整；标题级＋尾部同改取 B 且不接两遍；
+    片段＋整段取 B；前缀片段取 A 且前缀保留；区间改后版取 A；真重写取 B；
+    revised 写残取 A 且原文零丢失；原段落比 original 长取 A 且尾句保留；短条款改日期取 B。
+
+    **拼接处句读归一**（_splice_dedup）：定位边界与 revised 边界不齐时会出现「。。」，
+    去重在 revised 侧做，原文一个字不动。
+
+    参数：cur＝原段落全文；v＝revised；s,e＝original 在 cur 中的定位区间。
+    """
+    if not cur or s < 0 or e < 0:
+        return v
+    head, tail = cur[:s], cur[e:]
+    v = _splice_dedup(head, v, tail)
+    a = head + v + tail
+    if a == v:
+        return a
+    return a if _change_cost(cur, a) <= _change_cost(cur, v) else v
 
 
 # ---------------------------------------------------------------- 保真审计·闸③ 出件前自检

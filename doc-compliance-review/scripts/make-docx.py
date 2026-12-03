@@ -168,12 +168,15 @@ from doc_ir import (clauses, title, template_spec, template_name, original_text,
 # 保真修订引擎：细粒度 diff＋原稿级修订注入＋保真审计的真源（v3.47.15 起归集，
 # doc-ir/make-docx 原有实现已逐字迁入，此处只引用不再各养一份）。
 from revision_engine import (inline_diff, md_diff_text,               # noqa: F401
-                             _rev_norm, _rev_para_text, _rev_plain_runs, _rev_merge_runs,
-                             _rev_rpr, _rev_make_run, _rev_existing_ids, _rev_next_id,
-                             _rev_write_para, _rev_all_paras, _rev_locate, _rev_find_span,
-                             meta_leak_violations, meta_leak_marks, ops_identity_ok,
-                             snapshot_texts, verify_trackchanges, verify_redline,
-                             _REV_IDS)
+                            _rev_norm, _rev_para_text, _rev_plain_runs, _rev_merge_runs,
+                            _rev_rpr, _rev_make_run, _rev_existing_ids, _rev_next_id,
+                            _rev_write_para, _rev_all_paras, _rev_locate, _rev_find_span,
+                            _rev_splice,
+                            meta_leak_violations, meta_leak_marks, ops_identity_ok,
+                            snapshot_texts, verify_trackchanges, verify_redline,
+                            whole_block_violations, accept_view, accept_view_violations,
+                            spec_truncation_violations,
+                            _REV_IDS)
 # 风格引擎：样式档位 ＋ 段落角色推断 ＋ 版式套用（只认 python-docx 的段落对象；
 # md/html/pptx/svg 各有自己的版式真源，不走这里）。
 from style_engine import (STYLE_ORDER, STYLE_PRESETS, set_style, para_role, apply_role,
@@ -1307,7 +1310,7 @@ def from_source_docx_rev(spec, kind):
                     continue                # 原稿已是改后文字，无需痕迹
                 miss.append(c.get("heading") or o[:16] or cur[:16])
                 continue
-            newtext = cur[:s] + v + cur[e:]
+            newtext = _rev_splice(cur, v, s, e)
         ops = inline_diff(cur, newtext)
         if not ops or [t for t in ops if t[0] != "equal"] == []:
             continue
@@ -1316,6 +1319,33 @@ def from_source_docx_rev(spec, kind):
             print("[make-docx] 保真审计②失败：条款「%s」的 diff 恒等破缺"
                   "（equal+delete≠原文 或 equal+insert≠改后）——修订拒绝出件（退码 2）。"
                   % (c.get("heading") or o[:16]), file=sys.stderr)
+            sys.exit(2)
+        _cname = c.get("heading") or o[:16] or "（无标题条款）"
+        # 保真审计④形态闸（硬阻断，写入痕迹前拦）：整段 del＋ins 且两段高度相似
+        # ＝「把没改的内容标成了改动」。2026-12-04 使用者实证截图的形态：条款正文一字
+        # 未改、只是序号变了，却出现整段删除气泡＋整段插入。
+        _wb = whole_block_violations([(_cname, ops)])
+        if _wb:
+            print("[make-docx] 保真审计④失败（形态闸）：条款「%s」%s——修订拒绝出件（退码 2）。"
+                  % (_wb[0][0], _wb[0][1]), file=sys.stderr)
+            print("[make-docx] 常见原因：spec 的 revised 只写了「新序号＋条标题」而没写改后整段，"
+                  "导致正文被当成被改内容。revised 必须给**改后整段**（含序号、含未改动的原句）。",
+                  file=sys.stderr)
+            sys.exit(2)
+        # 保真审计⑤接受视图不变量（硬阻断，写入痕迹前拦）：两道口径——
+        # 口径一：接受全部修订后的文本必须**包含** spec.revised 的全部内容；
+        # 口径二：接受视图里相对 revised 多出来的那部分，必须逐字来自原稿段落
+        #         （凭空多字、或痕迹落错段落，都会被这两道口径抓住）。
+        # 前四闸查的都是痕迹自身的数值自洽（reject 视图回原样），恒等式成立与否跟
+        # 「改对了没有」无关；本闸直接对着「改后定稿长什么样」。
+        # 口径一是「包含」而非「逐字相等」：revised 可能是区间改后版（只改条款里一段），
+        # 此时接受视图＝原前缀＋revised＋原尾部，本就与 revised 不相等。
+        _av = accept_view_violations([(_cname, ops, v, cur)])
+        if _av:
+            print("[make-docx] 保真审计⑤失败（接受视图不变量）：条款「%s」%s——修订拒绝出件（退码 2）。"
+                  % (_av[0][0], _av[0][3]), file=sys.stderr)
+            print("[make-docx]   期望：%s" % _av[0][1][:120], file=sys.stderr)
+            print("[make-docx]   实得：%s" % _av[0][2][:120], file=sys.stderr)
             sys.exit(2)
         n = _rev_write_para(p, ops, kind, author, date)
         _streams[idx] = "".join(t for _, t in ops)
@@ -1830,6 +1860,18 @@ def main():
                       % (_h, _f, _m), file=sys.stderr)
             print("[make-docx] 错误：%d 处元语混入，修订版/红线版拒绝出件（退码 2）。"
                   % len(_viol), file=sys.stderr)
+            sys.exit(2)
+        # 保真审计⑥（2026-12-04，硬阻断）：spec 口径——revised 相对 original 被截断。
+        # 闸④⑤是事后判（痕迹算出来才发现不对），本闸是**事前**判：AI 若只给
+        # 「新序号＋条标题」而不给改后整段，条款正文就不在 revised 里，
+        # 引擎无从知道那些字没改，只能把它们整段标成删除——2026-12-04 截图的形态。
+        # 本闸在生成前就指名道姓地拦下，并说清该怎么改。
+        _tv = spec_truncation_violations(spec)
+        if _tv:
+            for _h, _m in _tv:
+                print("[make-docx] 保真审计⑥：条款「%s」%s" % (_h, _m), file=sys.stderr)
+            print("[make-docx] 错误：%d 处 revised 疑似截断，修订版/红线版拒绝出件（退码 2）。"
+                  % len(_tv), file=sys.stderr)
             sys.exit(2)
     made, docx_paths, TIER_LEDGER = [], [], {}   # TIER_LEDGER: slug → (tier, reason)（§3.3 注记与 §3.5 汇总共用）
     for t in types:
