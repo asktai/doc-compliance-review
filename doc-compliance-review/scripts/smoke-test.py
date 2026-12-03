@@ -4458,12 +4458,33 @@ def main():
         check("接受视图不变量（口径二）：多余部分来自原稿时不得误报",
               not _av5c, "误报：%r" % (_av5c,))
 
-        # 正向⑥：spec 口径闸——明显截断（不足原句一半）必须被拦
+        # 正向⑤补：**候选 B × 句读去重**的假红（独立审查 2026-12-04 必修①）
+        # ——原 _splice_dedup 被无条件应用，候选 B（整段拼）也被削掉末尾句号，
+        # 于是 splice 返回值不含原始 revised → 闸⑤口径一「包含 revised」判不成立
+        # → 合规修订被硬阻断（退码 2）。此处锁死：**splice 结果必须含原始 revised**。
+        _cur5d = "甲方向乙方支付费用。逾期违约金为5%。"
+        _rev5d = "甲方向乙方支付服务费。逾期违约金为百分之十。"
+        _s5d, _e5d = _rm._rev_find_span(_cur5d, "甲方向乙方支付费用")
+        _got5d = _rm._rev_splice(_cur5d, _rev5d, _s5d, _e5d)
+        check("拼接去重不得削候选B的句末标点：splice 结果必须逐字含原始 revised",
+              _rev5d in _got5d,
+              "got=%r（不含原始 revised=%r）" % (_got5d, _rev5d))
+        _ops5d = _rm.inline_diff(_cur5d, _got5d)
+        check("闸⑤不得假红：候选B场景（合规改写）须通过接受视图不变量",
+              not _rm.accept_view_violations([("候选B条款", _ops5d, _rev5d)]),
+              "假红：合规修订被硬阻断")
+        check("闸⑤不得假红：候选B场景（合规改写）须通过 spec 口径闸",
+              not _rm.spec_truncation_violations(
+                  {"clauses": [{"heading": "x", "original": "甲方向乙方支付费用",
+                                "revised": _rev5d}]}),
+              "假红：合规修订被 spec 口径闸拦下")
+
+        # 正向⑥：spec 口径闸——极端截断（只给序号）必须被拦
         _spec_bad = {"clauses": [
             {"heading": "1.4", "original": "1.4 甲方应于2024年1月1日前支付全部款项，逾期按日万分之五计违约金。",
              "revised": "1.5"}]}
         _tv = _rm.spec_truncation_violations(_spec_bad)
-        check("spec 口径闸：revised 不足原句一半 → 判为截断并拦下",
+        check("spec 口径闸：revised 只给序号（极端截断）→ 判为截断并拦下",
               bool(_tv), "未命中")
 
         _spec_ok = {"clauses": [
@@ -4472,12 +4493,19 @@ def main():
         check("spec 口径闸：revised 给改后整段时不得误报",
               not _rm.spec_truncation_violations(_spec_ok), "误报")
 
-        # 正向⑥补：轻度截断（0.5–0.7 区间）与真删改形态相同 → 不硬拦（防误伤）
+        # 正向⑥补：轻度截断（0.5–0.7 区间）——**本条断言已改向**（独立审查 2026-12-04 实证）。
+        # 原断言是「轻度截断与合法删改不可区分 → 不硬拦」，依据是「只看长度比」。
+        # 实证推翻了这个前提：轻度截断时 splice 产出 '1.5 乙方所服务的客户'，
+        # **条款尾巴 '详见附件三。' 确实被吃掉**，且闸④也放行（del/ins 不构成整段形态），
+        # 旧判据等于放行了一个真实的「内容丢失」。改后闸⑥靠**前缀性**识别它：
+        # 改后内容是原文的前缀（抹掉序号后），而合法删改（删整段/删整款/删后半段）
+        # 含原文没有的新内容，不是前缀——两者**可区分**。
         _spec_mid = {"clauses": [
             {"heading": "1.4", "original": "1.4 乙方所服务的客户，详见附件三。",
              "revised": "1.5 乙方所服务的客户"}]}
-        check("spec 口径闸：轻度截断（与合法删改不可区分）不硬拦，交由口径与形态闸兜底",
-              not _rm.spec_truncation_violations(_spec_mid), "误伤真删改")
+        check("spec 口径闸：轻度截断（改后是原文前缀、尾巴会被吃掉）必须被拦",
+              bool(_rm.spec_truncation_violations(_spec_mid)),
+              "漏报：轻度截断未被拦（条款尾部会被整段标成删除）")
 
         # 正向⑥补：原句短、改后长是常态（把「尽快交货」写成可量化期限）→ 不得误报
         _spec_long = {"clauses": [
@@ -4498,12 +4526,55 @@ def main():
               and "def spec_truncation_violations(" in _engsrc,
               "守卫或引擎缺 token")
 
-        # 反向注入实测：把闸⑥的判定改成恒真 → 必须报出（证明它真在拦）
+        # 反向注入实测：把闸⑥的判定改成恒真 → 真模块须报出（证明它真在拦）
+        # **旧写法恒真，是假断言**（独立审查 2026-12-04 指出）：原先断言
+        # `not _fake.spec_truncation_violations(_spec_bad)`，而 _fake 自己
+        # 就是 `lambda spec: []`——验的是「空列表取反为真」，与真实现毫无关系，
+        # 闸⑥改成什么样这条都过。现改为：**拿真 spec 打桩真模块**，
+        # 断言「打桩后放行、真实现拦截」——闸⑥若失效，这两条一起红。
         import types as _ty
         _fake = _ty.ModuleType("_fake_trunc")
         _fake.spec_truncation_violations = lambda spec: []
-        check("反向注入（对照）：闸⑥判定恒真时引擎不报——说明它默认会报真问题",
-              not _fake.spec_truncation_violations(_spec_bad), "对照组失效")
+        check("反向注入（对照）：闸⑥判定恒真时**真实现仍会报出**（证明它真在拦）",
+              bool(_rm.spec_truncation_violations(_spec_bad)),
+              "真实现未报出：闸⑥已失效")
+        check("反向注入（对照）：闸⑥打桩后放行（对照组须成立，否则上条无意义）",
+              not _fake.spec_truncation_violations(_spec_bad),
+              "对照组失效")
+
+        # 闸⑥鉴别力：合法删改（删整段／删整款／删后半段）**不得**被拦——
+        # 独立审查 2026-12-04 实证：旧阈值 0.5 会把 ratio 0.34 的合法删整段
+        # 假红硬阻断在出件之前。假红比漏拦更坏。
+        for _tag6, _o6, _v6 in (
+            ("删整段", "第三条 乙方应当按照本合同约定的时间、地点、方式交付全部货物并承担运输费用。",
+             "第三条 乙方应当交付货物。"),
+            ("删整款", "第三条 乙方应当按照本合同约定的时间、地点、方式交付全部货物并承担运输费用。",
+             "第三条 乙方应当交付货物，并承担运输费用。"),
+            ("删后半段", "第三条 乙方应当按照本合同约定的时间、地点、方式交付全部货物并承担运输费用。",
+             "第三条 乙方应当按照本合同约定的时间、地点、方式交付全部货物。"),
+        ):
+            check("闸⑥鉴别力：合法%s（合规审查常规动作）不得被误拦" % _tag6,
+                  not _rm.spec_truncation_violations(
+                      {"clauses": [{"heading": "x", "original": _o6, "revised": _v6}]}),
+                  "假红：合法%s被拦" % _tag6)
+
+        # 闸⑥鉴别力（反向）：轻度截断（ratio 0.63）必须被拦——
+        # 旧判据只看长度比，落在 0.5–0.7 区间不拦，实测两闸皆放行，
+        # 而 splice 确实把条款尾巴吃掉了。新判据靠**前缀性**补上这个漏报。
+        _prefix_trunc6 = {"clauses": [
+            {"heading": "x", "original": "1.4 乙方所服务的客户，详见附件三。",
+             "revised": "1.5 乙方所服务的客户"}]}
+        check("闸⑥鉴别力（反向）：轻度截断（改后是原文前缀，尾巴会被吃掉）必须被拦",
+              bool(_rm.spec_truncation_violations(_prefix_trunc6)),
+              "漏报：轻度截断未被拦")
+
+        # 闸⑥鉴别力（反向）：纯序号变更不得被拦（正文一字未动）
+        _pure_num6 = {"clauses": [
+            {"heading": "x", "original": "1.4 乙方所服务的客户，详见附件三。",
+             "revised": "1.5 乙方所服务的客户，详见附件三。"}]}
+        check("闸⑥鉴别力（反向）：纯序号变更（正文未动）不得被误拦",
+              not _rm.spec_truncation_violations(_pure_num6),
+              "误报：纯序号变更被拦")
 
         # 反向注入实测：把 splice 换成「长度比」旧判据 → 未改动原文整段丢失必须复现
         _fake2 = _ty.ModuleType("_fake_splice")
@@ -4522,6 +4593,95 @@ def main():
               "SKILL 缺口径")
     except Exception as e:                                     # noqa: BLE001
         check("修订形态闸与接受视图不变量自检", False, repr(e))
+
+    # --- 3.82 法条库与核验链路咬合（2026-12-04）---
+    print("\n[3.82] 法条库与核验链路咬合（收了就得读得到·款号不谎报）")
+    try:
+        import importlib.util as _ilu6
+        _lvp = os.path.join(HERE, "legal-verify.py")
+        _sp6 = _ilu6.spec_from_file_location("_lv_probe", _lvp)
+        _lv = _ilu6.module_from_spec(_sp6)
+        sys.modules["_lv_probe"] = _lv
+        _sp6.loader.exec_module(_lv)
+        _dbp = os.path.join(os.path.dirname(HERE), "core", "legal-articles.json")
+        _db6 = json.loads(open(_dbp, encoding="utf-8").read())
+        _laws6 = _db6.get("laws") or {}
+
+        # 正向①：库中每一部法都必须能被 pick_law() 识别（**收了等于没收**的防线）
+        _unrec6 = [ln for ln in sorted(_laws6.keys())
+                   if _lv.pick_law(ln) != ln]
+        check("法条库咬合：库中每部法都能被 pick_law() 识别（引用核验不静默跳过）",
+              not _unrec6,
+              "识别不了/归一错：%s" % ("、".join(_unrec6[:6]) or ""))
+
+        # 正向②：2026-12-04 真实缺陷——两部新入库的法律曾未登记进法名表，
+        # 引用被**静默跳过**（不报错、不进核验表）。此处必须能检出。
+        _cites6 = _lv.extract_cites(
+            "《企业所得税法》第28条第2款，国家需要重点扶持的高新技术企业，减按15％的税率征收企业所得税。"
+            "《行政处罚法》第63条。")
+        _got6 = {(c["law"], c["no"]) for c in _cites6}
+        check("法条库咬合：新入库的《企业所得税法》《行政处罚法》引用必须进核验（不得静默跳过）",
+              ("企业所得税法", "28") in _got6 and ("行政处罚法", "63") in _got6,
+              "检出：%s" % (sorted(_got6),))
+
+        # 正向③：款号必须被抓住（否则「第99款」会被读成「款号也核过了」）
+        _k6 = _cites6[0].get("kuan") if _cites6 else None
+        check("款号粒度：引述里的「第X款」必须被抽出（不能静默丢弃）",
+              _k6 == 2, "kuan=%r" % (_k6,))
+
+        # 正向④：核验表须**如实标注**款号未逐款比对（不发明第五档，只说清核到哪一层）
+        _rows6 = _lv.verify(_cites6, _db6)
+        _r28 = [r for r in _rows6 if r["law"] == "企业所得税法"]
+        _note6 = (_r28[0].get("note") or "") if _r28 else ""
+        check("款号粒度：核验表须标注「未逐款比对」（不把核到条说成核到款）",
+              ("未逐款比对" in _note6) and ("第2款" in _note6),
+              "note=%r" % (_note6[:120],))
+
+        # 正向⑤：没有款号的引用不得被误加款号提示（防过度标注）
+        _plain6 = _lv.verify(_lv.extract_cites("《民法典》第585条。"), _db6)
+        _note6b = (_plain6[0].get("note") or "") if _plain6 else ""
+        check("款号粒度：无款号引用不得被误标款号提示（防过度标注）",
+              "未逐款比对" not in _note6b, "误标：%r" % (_note6b[:100],))
+
+        # 反向注入：把两部法的登记从法名表里摘掉 → 上面两条必须失败（证明它们真在拦）
+        _raw6 = open(_lvp, encoding="utf-8").read()
+        _stripped6 = _raw6.replace(
+            '    ("中华人民共和国企业所得税法", "企业所得税法",\n'
+            '     ("企业所得税法", "企业所得税")),\n', "")
+        _stripped6 = _stripped6.replace(
+            '    ("中华人民共和国行政处罚法", "行政处罚法", ("行政处罚法",)),\n', "")
+        check("反向注入（构造）：能从法名表摘掉两部法（缺陷态造得出来）",
+              len(_stripped6) < len(_raw6),
+              "未能构造出缺陷态：登记写法与预期不符")
+
+        # 反向注入实测：缺陷态下（法名表缺登记）该部法的引用**确实检不出**——
+        # 这正是 2026-12-04 的真实故障形态：静默跳过，不报错。
+        import types as _ty6
+        _fake6 = _ty6.ModuleType("_fake_lv")
+        _fake6.pick_law = lambda n: None
+        _fake_cites6 = []
+        for _m in _lv.CITE_RE.finditer("《企业所得税法》第28条。"):
+            _raw_n, _num_n = _m.group(1), _m.group(2)
+            _law_n = _fake6.pick_law(_raw_n)
+            _no_n = _lv.parse_no(_num_n, _m.group(3))
+            if not _law_n or not _no_n:
+                continue
+            _fake_cites6.append((_law_n, _no_n))
+        check("反向注入（对照）：法名表缺登记时该部法引用**一条都检不出**（静默跳过）",
+              not _fake_cites6,
+              "对照组失效：缺陷态下仍检出了 %s" % (_fake_cites6,))
+        check("反向注入（对照）：正常态下同一句能检出（证明对照组有效）",
+              any(c["law"] == "企业所得税法" for c in _cites6),
+              "对照组失效")
+
+        # 门禁接线：新闸必须在位（库与脚本的接缝检查）
+        _g6 = open(os.path.join(HERE, "check.py"), encoding="utf-8").read()
+        check("门禁接线：「库中每部法都必须能被核验链路识别」这道闸已挂在 check.py 上",
+              "check_legal_db_names_reachable" in _g6
+              and "check_legal_db_names_reachable()" in _g6,
+              "门禁未接线")
+    except Exception as e:                                     # noqa: BLE001
+        check("法条库与核验链路咬合自检", False, repr(e))
 
     print("\n[3.5] 版本与依赖")
     try:

@@ -72,6 +72,17 @@ LAW_NAMES = [
     ("中华人民共和国发票管理办法", "发票管理办法",
      ("发票管理办法", "中华人民共和国发票管理办法")),
     ("中华人民共和国药品管理法", "药品管理法", ("药品管理法", "中华人民共和国药品管理法")),
+    # 新增两部（随离线库一起入册）。
+    # **这里曾漏过，且漏得很彻底**：库里收了《企业所得税法》《行政处罚法》，
+    # 但本表没登记，于是 pick_law() 对这两部法一律返回 None——
+    # CITE_RE 明明匹配到了「《企业所得税法》第28条」，却在 pick_law 这一步被判成
+    # 非法名而丢弃，最终核验表回一句「本次未检出可核验的法条引用」。
+    # **收了却读不到，比没收更坏**：使用者以为「库里没这条」，实则库里有；
+    # 又以为「引用没问题」，实则整条引用根本没进核验。
+    # 门禁已加「库中每部法都必须能被 pick_law 识别」的常驻校验防再犯。
+    ("中华人民共和国企业所得税法", "企业所得税法",
+     ("企业所得税法", "企业所得税")),
+    ("中华人民共和国行政处罚法", "行政处罚法", ("行政处罚法",)),
 ]
 
 CN = {"零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5,
@@ -101,7 +112,11 @@ _SUB = r"[一二三四五六七八九十]{1,3}"
 # 「《刑法》第二百零五条之一」——增设条必须一起吃掉，否则 205 之一会被当成 205，
 # 核验时拿 205 条的原文去比「虚开发票罪」的引述，判「引述与原文不符」——错怪用户。
 CITE_RE = re.compile(r"(《?[^》，。；：、\s（）()]{2,20}?》?)\s*第\s*(" + NUM + r")\s*条"
-                     r"(?:\s*之(" + _SUB + r"))?")
+                     r"(?:\s*之(" + _SUB + r"))?"
+                     # 款号：「第28条第2款」「第28条第二款」。**只抓不判**——
+                     # 见 _KUAAN_NOTE：库按条存文、不按款切分，故款号无法逐款比对。
+                     # 但**必须抓到并如实告知**，否则使用者会以为「第99款」也被核过了。
+                     r"(?:\s*第\s*(" + NUM + r")\s*款)?")
 
 # 「旧第X条 → 新第Y条」映射（v3.26.11 · H-08）
 # ----------------------------------------------------------------
@@ -284,7 +299,7 @@ def best_window(quote, text, win=None):
 
 
 def extract_cites(text):
-    """抽引用：返回 [{law_raw, law, no, quote}]。quote 取条号后到句号/分号的一段。"""
+    """抽引用：返回 [{law_raw, law, no, kuan, quote}]。quote 取条号后到句号/分号的一段。"""
     out, seen = [], set()
     for m in CITE_RE.finditer(text):
         raw, num = m.group(1), m.group(2)
@@ -292,6 +307,9 @@ def extract_cites(text):
         no = parse_no(num, m.group(3))
         if not law or not no:
             continue
+        kuan = None
+        if m.group(4):
+            kuan = cn2int(m.group(4))
         tail = text[m.end():m.end() + 160]
         # 引述正文：去掉紧跟的「规定/之规定/，」「：」等引导语
         tail = re.sub(r"^\s*(?:之?规定)?\s*[，,：:、]?\s*", "", tail)
@@ -301,7 +319,7 @@ def extract_cites(text):
         if key in seen:
             continue
         seen.add(key)
-        out.append({"law_raw": raw.strip("《》 "), "law": law, "no": no,
+        out.append({"law_raw": raw.strip("《》 "), "law": law, "no": no, "kuan": kuan,
                     "quote": quote[:120]})
     return out
 
@@ -351,7 +369,7 @@ def verify(cites, db, strict=0.72):
             "version": m.get("version", ""), "effective": m.get("effective", ""),
             "pending": m.get("pending"),
             "status": "", "cause": "", "score": None, "cov": None, "anchor": "", "note": "",
-            "verified": None, "vs": "",
+            "verified": None, "vs": "", "kuan": c.get("kuan"),
         }
         if ent is None:
             row["status"] = "待核验"
@@ -408,6 +426,15 @@ def verify(cites, db, strict=0.72):
             row["note"] = (row["note"] + "；" if row["note"] else "") + \
                 "《%s》已于 %s 修订、%s 施行，本库所存为 %s 版；跨该日期引用须注明所据版本" % (
                     law, p.get("version", ""), p.get("effective", ""), row["version"])
+        # 款号提示：与判定档**独立**——库按条存文、不按款切分，款号无法逐款比对，
+        # 但**必须如实说**，否则「第 99 款」会被读成「款号也核过了」。
+        # 这不是新增判定档位，是把「核到哪一层」讲清楚（与旧条号提示同一处理方式）。
+        if row["kuan"]:
+            row["note"] = _join(
+                "**引到了第%d款**：本库按**条**存文、不按款切分，故本次核验只核到"
+                "《%s》第%s**这一层**，第%d款本身**未逐款比对**，款号对不对须人工确认"
+                % (row["kuan"], law, art_label(no), row["kuan"]),
+                row["note"])
         rows.append(row)
     return rows
 

@@ -5603,6 +5603,68 @@ def check_legal_db():
             "、".join("%s%s" % (k, v) for k, v in miss.items()) or "无"))
 
 
+def check_legal_db_names_reachable():
+    """库中每部法都必须能被核验链路识别——**收了就得读得到**。
+
+    **为什么单列一道关**（这是真实踩过的坑）：
+    2026-12-04 扩充离线库收了《企业所得税法》《行政处罚法》，但
+    `legal-verify.py` 的 `LAW_NAMES` 是**手写的法名表**，忘了登记这两部。
+    于是链路是这样的：CITE_RE 匹配到了「《企业所得税法》第28条」→ 交给
+    `pick_law()` 归一化 → 该法不在表里，返回 None → **整条引用被静默丢弃** →
+    核验表回一句「本次未检出可核验的用户引用」。
+
+    后果比「库里缺条」更坏，且是双向的：
+    · 使用者看到「未检出」，会以为这条没核过，或者库里没这条；
+    · 使用者看到「未检出」也可能以为引用没问题——**实际上它根本没进核验**；
+    · 更隐蔽的是**静默**：不报错、不退出码非零，报告照样出得来，
+      一份漏核的核验表就这么混进了卷宗。
+
+    所以此处的判据是：**库里的每一部法，取其库内名去 `pick_law()`，
+    必须能归一化回它自己**。识别不了就是「收了等于没收」，直接报错。
+
+    为什么不在 `check_legal_db()` 里做：那函数只管库自身（结构、sha256、噪声），
+    不碰脚本；这里是**库与脚本的接缝**，正是漏过的地方，须单列。
+    """
+    modp = os.path.join(HERE, "legal-verify.py")
+    p = os.path.join(ROOT, "core", "legal-articles.json")
+    if not os.path.exists(modp) or not os.path.exists(p):
+        return
+    try:
+        laws = json.loads(_read(p)).get("laws") or {}
+    except Exception:
+        return
+    if not laws:
+        return
+    import importlib.util
+    try:
+        spec = importlib.util.spec_from_file_location("_lv_check", modp)
+        lv = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(lv)
+    except Exception as e:
+        err("法条核验模块加载失败：scripts/legal-verify.py（%s）" % e)
+        return
+    if not hasattr(lv, "pick_law"):
+        err("法条核验模块缺 pick_law()（法名归一化入口没了，库内法名无法识别）")
+        return
+    bad = []
+    for law in sorted(laws.keys()):
+        got = lv.pick_law(law)
+        if got is None:
+            bad.append("%s（识别不了）" % law)
+        elif got != law:
+            bad.append("%s（被归一成 %s）" % (law, got))
+    if bad:
+        err("法条库与核验链路脱节 %d 处：%s。"
+            "这些法已入离线库，但 legal-verify.py 的 LAW_NAMES 没登记（或登记了错名），"
+            "引用核验会**静默跳过**它们的全部引用——收了等于没收。"
+            "修法：在 scripts/legal-verify.py 的 LAW_NAMES 里补登记（full/short/aliases 齐全），"
+            "再跑本门禁。"
+            % (len(bad), "；".join(bad[:6])))
+        return
+    info("法条库与核验链路咬合：%d 部法全部可被 pick_law() 识别（引用核验不会静默跳过）"
+         % len(laws))
+
+
 # ---------------------------------------------------------------- 清理
 def _pycache_dirs():
     out = []
@@ -5931,6 +5993,7 @@ def main():
         check_platform_limit()
         check_sample_baseline()
         check_legal_db()
+        check_legal_db_names_reachable()
         check_legal_crosscheck()
         check_cite_alignment()
         check_freshness_engine()
