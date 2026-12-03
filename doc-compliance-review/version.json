@@ -3,26 +3,40 @@
   "product": "文档合规审查助手AI合同",
   "skill_id": "doc-compliance-review",
   "latest": {
-    "version": "3.49.0",
+    "version": "3.49.1",
     "date": "2026-12-03",
-    "summary": "交付物十类重排为 A 修订版／B 审查意见批注版／C 审查意见报告／D 清洁版／E 红线标记修订版，默认产出由两类收为一类（只出修订版）；免责声明 170 字精简为 138 字，8 条关键句与 4 文件 5 处全文逐字同步",
+    "summary": "千问专用包改为只出 zip、不再出 .skill（千问不支持该格式，多数 AI 平台对纯 ZIP 兼容更好）；交付位由四件收为三件——主包 zip + skill、千问 zip",
     "changes": [
-      "交付物十类重排：A 修订版／B 审查意见批注版／C 审查意见报告／D 清洁版／E 红线标记修订版（F–J 原文脱敏／照录／比对／新旧比对／模板版原位不动）；字母、编号与 slug 的映射同步进 make-docx.py 的 TYPE_ORDER／SLUGS／TIER_REQUIREMENT／argparse 帮助",
-      "默认交付物收为一类：不勾选或回「默认」只出 A 修订版，余下 9 类须显式勾选（原默认「修订版＋意见报告」两类）",
-      "降级链随号位移：无可用 .docx 原稿时 A 修订版自动降为 E 红线标记修订版（原 A→D）；门禁类型编号咬合守卫三处清单同号同名校验通过",
-      "十类清单在 SKILL 开场第 8 题／第三节、教程、README、提示词版、工作流程说明与流程图、冒烟注入锚点全部同步；提示词版「默认项里不得出现本版做不到的类型」守卫改为注入 B 验证",
-      "免责声明精简：170 字→138 字，合并「仅作辅助法律工作」与「AI不能替代人工」的同义反复、三层同义压为一层、末句改「使用即视为接受，作者不担责」规范表述（原「使用即为已知晓后果并免责作者」）；12 个信息点逐一在位，交流/体验与不判断个案成立两处刻意保留",
-      "免责同步面：check.py 的 DISC_VERBATIM 逐字全文与 8 条 DISC_KEYS 关键句全换；4 文件 5 处逐字全文（SKILL 步骤 0.0／LICENSE 第六条／教程十六节／提示词版启动段＋报告段）、4 文件关键句、6 处生成端页脚（format-engine 的 HTML／SVG／PNG／PPT）一并同步",
-      "连带修正：SKILL.md 页首免责摘要残留的「同一对话只此一次」旧口径（现行口径为首次＋收尾各一次）；core/01 升 V3.8.5、core/02 升 V3.7.4，最近修订均改 2026-12-03，规则条目与评级零变动",
-      "开发侧体检并入单表 15 项（两套入口合一，full-check 转薄封装），属开发侧工具、不入包不进菜单，不影响随包内容"
+      "千问专用包只出 `.zip`，不再产 `.skill`：`make-qwen-pack.py` 改调 `pack.py --format zip`，中文名副本同步只留 zip；起因是使用者实测「千问不支持 skill 格式」，且多数 AI 平台对纯 ZIP 包支持更好",
+      "主包仍成对出 `.zip` + `.skill`——WorkBuddy 装技能走 `.skill`，两者受众不同，不跟着一起砍",
+      "交付位（`dist/_最新版/`）由四件收为三件：主包 `.zip` + `.skill`、千问 `.zip`；`RELEASE.md` 的用途表把千问行改为「上传 zip」，并注明千问侧自本版起不出 `.skill`",
+      "`collect-release.py` 新增归档规则：千问侧的 `.skill` 一律移入 `dist/archive/千问专用/`，不论版本——历史与本版遗留的都是废弃形态，留在原位会让人误以为还要传那个文件（只移动、不删除）",
+      "`gen-ledger.py` 与 `publish.py` 的「四件」口径同步改为「三件」，分发包总表说明补注千问只出 zip"
     ],
     "download_page": "https://github.com/asktai/doc-compliance-review/releases",
     "files": {
-      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.49.0/doc-compliance-review_v3.49.0_20261203.skill",
-      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.49.0/doc-compliance-review_v3.49.0_20261203.zip"
+      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.49.1/doc-compliance-review_v3.49.1_20261203.skill",
+      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.49.1/doc-compliance-review_v3.49.1_20261203.zip"
     }
   },
   "history": [
+    {
+      "version": "v3.49.1",
+      "date": "2026-12-03",
+      "summary": "千问专用包改为只出 zip、不再出 .skill（千问不支持该格式，多数 AI 平台对纯 ZIP 兼容更好）；交付位由四件收为三件——主包 zip + skill、千问 zip",
+      "changes": [
+        "千问专用包只出 `.zip`，不再产 `.skill`：`make-qwen-pack.py` 改调 `pack.py --format zip`，中文名副本同步只留 zip；起因是使用者实测「千问不支持 skill 格式」，且多数 AI 平台对纯 ZIP 包支持更好",
+        "主包仍成对出 `.zip` + `.skill`——WorkBuddy 装技能走 `.skill`，两者受众不同，不跟着一起砍",
+        "交付位（`dist/_最新版/`）由四件收为三件：主包 `.zip` + `.skill`、千问 `.zip`；`RELEASE.md` 的用途表把千问行改为「上传 zip」，并注明千问侧自本版起不出 `.skill`",
+        "`collect-release.py` 新增归档规则：千问侧的 `.skill` 一律移入 `dist/archive/千问专用/`，不论版本——历史与本版遗留的都是废弃形态，留在原位会让人误以为还要传那个文件（只移动、不删除）",
+        "`gen-ledger.py` 与 `publish.py` 的「四件」口径同步改为「三件」，分发包总表说明补注千问只出 zip"
+      ],
+      "download_page": "https://github.com/asktai/doc-compliance-review/releases",
+      "files": {
+        "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.49.1/doc-compliance-review_v3.49.1_20261203.skill",
+        "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.49.1/doc-compliance-review_v3.49.1_20261203.zip"
+      }
+    },
     {
       "version": "v3.49.0",
       "date": "2026-12-03",
@@ -1616,5 +1630,5 @@
   ],
   "_维护说明": "出包后请同步更新本文件（latest 段与 history）。真源是 SKILL.md 的 version 与 VERSION.md 的沿革；本文件是'对外公布的清单'，须与真源一致，否则使用者会被引向旧版。",
   "schema": 1,
-  "version": "3.49.0"
+  "version": "3.49.1"
 }
