@@ -63,6 +63,7 @@ ol,ul{margin:0 0 18px;padding-left:24px;}
 li{margin-bottom:8px;}
 em{color:#777;font-style:normal;font-size:14.5px;}
 .ph{margin:22px 0;padding:34px 14px;border:1px dashed #b9c6d6;background:#fafbfd;color:#8a97a6;font-size:14px;text-align:center;border-radius:4px;}
+img{display:block;max-width:100%;height:auto;margin:24px auto 10px;border-radius:4px;}
 .foot{margin-top:38px;padding-top:18px;border-top:1px solid #e6e6e6;color:#888;font-size:13.5px;line-height:1.8;}
 """
 
