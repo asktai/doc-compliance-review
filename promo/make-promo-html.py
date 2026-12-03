@@ -33,6 +33,13 @@ text = "\n".join(out).replace("\n---\n\n## 一、", "\n\n## 一、", 1)
 
 body = markdown.markdown(text, extensions=["tables", "fenced_code", "sane_lists"])
 
+# 插图位渲染成虚线占位框（公众号编辑器里一眼能看见该往哪放图）
+body = re.sub(
+    r"<p>\s*(?:<strong>)?\s*(【插图】[^<]*?)\s*(?:</strong>)?\s*</p>",
+    r'<div class="ph">\1</div>',
+    body,
+)
+
 STYLE = """
 body{margin:0;padding:0;background:#ffffff;}
 .wrap{max-width:680px;margin:0 auto;padding:28px 20px 48px;
@@ -55,6 +62,7 @@ hr{border:none;border-top:1px solid #e6e6e6;margin:36px 0;}
 ol,ul{margin:0 0 18px;padding-left:24px;}
 li{margin-bottom:8px;}
 em{color:#777;font-style:normal;font-size:14.5px;}
+.ph{margin:22px 0;padding:34px 14px;border:1px dashed #b9c6d6;background:#fafbfd;color:#8a97a6;font-size:14px;text-align:center;border-radius:4px;}
 .foot{margin-top:38px;padding-top:18px;border-top:1px solid #e6e6e6;color:#888;font-size:13.5px;line-height:1.8;}
 """
 
