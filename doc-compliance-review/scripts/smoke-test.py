@@ -4137,7 +4137,7 @@ def main():
     # --- 3.78 交付位与清单核对（方案 A，v3.47.18）---
     # 为什么要在冒烟里造一个假交付位：这段逻辑的失效方式是「静默降级」——
     # v3.47.22：selfcheck.py 已迁到开发侧 maint/tools/，随包侧无交付位概念故记 SKIP。
-    # 清单解析正则写歪、或把缺件判成非红，体检仍旧报「主包 N 件／千问 N 件」，
+    # 清单解析正则写歪、或把缺件判成非红，体检仍旧报「主包 N 件／通用 N 件」，
     # 屏幕上一切正常，而"这版到底该发哪几件"就再没人核。故正向判绿、反向必红各一条。
     print("\n[3.78] 交付位与清单核对（开发侧 selfcheck.py；用户侧无交付位则跳过）")
     try:
@@ -4159,8 +4159,8 @@ def main():
             os.makedirs(_ld)
             _payload = {
                 "文档合规审查助手AI合同_v9.9.9_20260101_(doc-compliance-review).zip": b"PK\x03\x04main",
-                "文档合规审查助手AI合同-千问版_v9.9.9_20260101_(doc-compliance-review).zip":
-                    b"PK\x03\x04qwen",
+                "文档合规审查助手AI合同-通用版_v9.9.9_20260101_(doc-compliance-review).zip":
+                    b"PK\x03\x04univ",
             }
             _rows = []
             for _n, _b in _payload.items():

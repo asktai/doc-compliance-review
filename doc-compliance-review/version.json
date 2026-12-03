@@ -3,27 +3,48 @@
   "product": "文档合规审查助手AI合同",
   "skill_id": "doc-compliance-review",
   "latest": {
-    "version": "3.50.0",
+    "version": "3.51.0",
     "date": "2026-12-03",
-    "summary": "第四节判据抽成机器真源 core/04-decision-rules.json，新增纯函数判定器 scripts/decision.py：同一输入永远同一输出，每条结论都能指出走了三层判定链的哪一步、依据是法条还是使用者原话；企业口径可配（private/decision-profile.md，只能收紧让步轴与增补红线，不得改风险档）；报告新增独立「判定留痕」节；新增跨合同判定一致性回归",
+    "summary": "分发变体「千问版」更名为「通用版」：该包本质不是千问专用，而是 ASCII name 兼容包（仅 SKILL.md 的 name／display_name 两行为 ASCII，其余逐文件同 sha256），其余主流平台按同一报错口径拒装，实测同样可用；叫「千问版」会让非千问用户误以为与自己无关。对外包名、dist 目录、维护脚本、发布链提示全层同步，技能本体零改动",
     "changes": [
-      "**判据机器化**：新增 `core/04-decision-rules.json`——把 SKILL 第四节 4.1–4.7 的判据结构化（三档风险、四值让步档、红线判据式、三层判定链、A1–A5、措辞模态词表、九格约束、4.6 四张底线表、两个陷阱、三档谈判地位接口）。**每条判据带 anchor**，锚定第四节原文——门禁逐条校验 46 处，判据库与正文一旦漂移立即报错",
-      "**判定器**：新增 `scripts/decision.py`（纯函数 `judge()` ＋ CLI ＋ `--self-test` 32 组正反例 ＋ `--regress` 跨合同回归 ＋ `--dump-rules`/`--dump-profile`）。输出含让步档、判定链步次、依据类型、依据链、九格违规、需业务确认、签否建议。买到的不是「更准」，是**可复现**与**可审计**",
-      "**判据唯一实现**：`check.py::combo_check` 改为转调 `decision.grid_check`，本文件不再保留第二份实现——判据一旦两处各写一遍，改一处忘另一处，守卫就会用旧判据审新报告，「守卫通过」反成最危险的假绿",
-      "**企业口径**：新增 `private/_template-decision-profile.md` 样板（随包）与 `private/decision-profile.md` 生效位（不入包）。可配两件事：红线增补（企业禁令式内控）、让步底线（只能更严）。**风险档不开放配置**——写「风险档／评级」字段门禁直接报错，因为让企业调风险档等于让法务改口迁就商业判断。底线填宽于默认 → 判定时报违规并回退默认，不静默采用",
-      "**判定留痕**：报告新增**独立节**（不并入让步策略与底线清单），逐条写判定链走第几层、依据类型（法条号／使用者原话／企业口径项／无依据已降级）、命中判据、需业务确认。未调判定器时首行须写明原因",
-      "**双检**：抽取侧初判（`concession_hint`）与引擎判定不一致时**并列报出**，不自动改判、不静默采信——模型读完条款常有「感觉该是红线」的初判，冲突不报等于判据形同虚设",
-      "**跨合同一致性回归**：新增 `core/_decision-cases.json`（10 例，expect 按第四节人工推导后填，不是把脚本输出抄回来）与 `core/_decision-baseline.json`；改判据后跑 `--regress`，判定变了须说清为什么",
-      "判据缺陷两处（自测当场暴露，非事后发现）：① `不得` 不在禁令词表里，而它是合同里最常见的禁令写法 → 补为「硬性不得」的一般化写法（只影响走第几层，判不出依据仍降「有条件让」，不放宽红线数量）；② 数值词表原含裸「应」，把「应赔偿一切损失」这种义务表述误判成数值偏好 → 去掉，改为「量化界限词 或 数字＋量化单位」",
-      "脚本数 38→39、E0 档 32→33（`decision.py` 为 E0，接触文档内容、零网络库）；ROSTER 登记为内部设施，不新增引擎号（避免动二十引擎／二十项能力／菜单口径）；判据库与判定器均为纯本地，离线可用"
+      "**更名为通用版**：`文档合规审查助手AI合同-千问版` → `…-通用版`。原名把适用范围写窄了——该包解决的是「平台按 `name` 字段校验 ASCII」这一类冲突（千问云、Kimi 等同型），不是千问的专属适配；实测非千问平台同样能装，沿用旧名会让其他平台的用户直接跳过它",
+      "**dist 目录**：`dist/千问专用/` → `dist/通用版/`，`dist/archive/千问专用/` → `dist/archive/通用版/`。归档内**历史包的文件名保持原样**（当时叫千问版就是当时的事实，改名等于改写历史），只迁目录",
+      "**脚本改名**：`maint/tools/make-qwen-pack.py` → `make-universal-pack.py`，三条红线不变（主源零改动、版本号不自编、除两行外逐文件同 sha256）；内部常量 `QWEN_DIR`／`QWEN_CN` 改为`UNIV_DIR`／`UNIV_CN`，中文名副本随之改口",
+      "**发布链同步**：`publish.py` 出包后的「变体包是否落后一版」提醒、`collect-release.py` 的归档 jobs 与`RELEASE.md` 用途表、`gen-ledger.py` 台账口径、`selfcheck.py` 交付位核对、`smoke-test.py` 交付位清单假件名，六处一起改——路径常量散在六处，漏一处即断链或误报「本版未出」",
+      "**下载入口**：`version.json` 的 `latest.files` 新增 `zip_universal` 直链，`version.py` 的更新提示同步展示——已装通用版的用户升级时不该被引向主包（换回中文 `name` 会让他装回原来那个装不上的形态）",
+      "**排障口径**：教程「技能名称格式不正确」一行由「用平台专用包、千问的做法见千问安装说明」改为「改用通用版，千问／Kimi 等按 name 校验的平台都用它，说明见通用版安装说明」",
+      "**技能本体零改动**：审查规则、判据库（46 条锚点）、判定器、判定留痕、企业口径一字未动；通用版与主包仍逐文件同 sha256，唯一差异是 SKILL.md 第 2、4 两行",
+      "冒烟 452 项不变（交付位清单假件名随改名同步，项数未增未减）；门禁 0 错 0 警；GitHub Release 首次挂出通用版 zip（此前只有主包两件）"
     ],
     "download_page": "https://github.com/asktai/doc-compliance-review/releases",
     "files": {
-      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.50.0/doc-compliance-review_v3.50.0_20261203.skill",
-      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.50.0/doc-compliance-review_v3.50.0_20261203.zip"
+      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.51.0/doc-compliance-review_v3.51.0_20261203.skill",
+      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.51.0/doc-compliance-review_v3.51.0_20261203.zip",
+      "zip_universal": "https://github.com/asktai/doc-compliance-review/releases/download/v3.51.0/doc-compliance-review-universal_v3.51.0_20261203.zip"
     }
   },
   "history": [
+    {
+      "version": "v3.51.0",
+      "date": "2026-12-03",
+      "summary": "分发变体「千问版」更名为「通用版」：该包本质不是千问专用，而是 ASCII name 兼容包（仅 SKILL.md 的 name／display_name 两行为 ASCII，其余逐文件同 sha256），其余主流平台按同一报错口径拒装，实测同样可用；叫「千问版」会让非千问用户误以为与自己无关。对外包名、dist 目录、维护脚本、发布链提示全层同步，技能本体零改动",
+      "changes": [
+        "**更名为通用版**：`文档合规审查助手AI合同-千问版` → `…-通用版`。原名把适用范围写窄了——该包解决的是「平台按 `name` 字段校验 ASCII」这一类冲突（千问云、Kimi 等同型），不是千问的专属适配；实测非千问平台同样能装，沿用旧名会让其他平台的用户直接跳过它",
+        "**dist 目录**：`dist/千问专用/` → `dist/通用版/`，`dist/archive/千问专用/` → `dist/archive/通用版/`。归档内**历史包的文件名保持原样**（当时叫千问版就是当时的事实，改名等于改写历史），只迁目录",
+        "**脚本改名**：`maint/tools/make-qwen-pack.py` → `make-universal-pack.py`，三条红线不变（主源零改动、版本号不自编、除两行外逐文件同 sha256）；内部常量 `QWEN_DIR`／`QWEN_CN` 改为`UNIV_DIR`／`UNIV_CN`，中文名副本随之改口",
+        "**发布链同步**：`publish.py` 出包后的「变体包是否落后一版」提醒、`collect-release.py` 的归档 jobs 与`RELEASE.md` 用途表、`gen-ledger.py` 台账口径、`selfcheck.py` 交付位核对、`smoke-test.py` 交付位清单假件名，六处一起改——路径常量散在六处，漏一处即断链或误报「本版未出」",
+        "**下载入口**：`version.json` 的 `latest.files` 新增 `zip_universal` 直链，`version.py` 的更新提示同步展示——已装通用版的用户升级时不该被引向主包（换回中文 `name` 会让他装回原来那个装不上的形态）",
+        "**排障口径**：教程「技能名称格式不正确」一行由「用平台专用包、千问的做法见千问安装说明」改为「改用通用版，千问／Kimi 等按 name 校验的平台都用它，说明见通用版安装说明」",
+        "**技能本体零改动**：审查规则、判据库（46 条锚点）、判定器、判定留痕、企业口径一字未动；通用版与主包仍逐文件同 sha256，唯一差异是 SKILL.md 第 2、4 两行",
+        "冒烟 452 项不变（交付位清单假件名随改名同步，项数未增未减）；门禁 0 错 0 警；GitHub Release 首次挂出通用版 zip（此前只有主包两件）"
+      ],
+      "download_page": "https://github.com/asktai/doc-compliance-review/releases",
+      "files": {
+        "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.51.0/doc-compliance-review_v3.51.0_20261203.skill",
+        "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.51.0/doc-compliance-review_v3.51.0_20261203.zip",
+        "zip_universal": "https://github.com/asktai/doc-compliance-review/releases/download/v3.51.0/doc-compliance-review-universal_v3.51.0_20261203.zip"
+      }
+    },
     {
       "version": "v3.50.0",
       "date": "2026-12-03",
@@ -1655,5 +1676,5 @@
   ],
   "_维护说明": "出包后请同步更新本文件（latest 段与 history）。真源是 SKILL.md 的 version 与 VERSION.md 的沿革；本文件是'对外公布的清单'，须与真源一致，否则使用者会被引向旧版。",
   "schema": 1,
-  "version": "3.50.0"
+  "version": "3.51.0"
 }

@@ -253,7 +253,8 @@ def online_check(quiet=False, forced=False):
         print("[version]   第一步 · 打开下载页：%s" % lat["page"])
     else:
         print("[version]   第一步 · 打开项目的下载页（见 README／版本清单）")
-    for k, label in (("skill", ".skill 包"), ("zip", ".zip 包")):
+    for k, label in (("skill", ".skill 包"), ("zip", ".zip 包"),
+                     ("zip_universal", "通用版 .zip（ASCII 名，装过通用版就还用它）")):
         if lat["files"].get(k):
             print("[version]   　　　　（%s 直链）：%s" % (label, lat["files"][k]))
     print("[version]   第二步 · 下载到本机（浏览器里下，地址与进度都看得见），记住存到哪了")
