@@ -1188,7 +1188,7 @@ def main():
              + ([] if a.fast else ["--mindmap-html", "--mindmap-png"]))
     check("make-docx.py 执行", mk.returncode == 0, (mk.stdout or "")[-300:] if mk.returncode else "")
     produced = sorted(os.listdir(outdir)) if os.path.isdir(outdir) else []
-    # 注：本综合用例未传 --source-docx，故类型 1 修订版会按设计降级为 4 红线标记修订版
+    # 注：本综合用例未传 --source-docx，故类型 1 修订版会按设计降级为 5 红线标记修订版
     # （二者去重），下方只核验实际产物；类型 1 的原生修订粒度改由 [2.x] 有原稿场景单独验证。
     kinds = ["红线标记修订版", "清洁版", "审查意见报告",
              "原文脱敏版", "原文照录版", "文件比对报告", "新旧比对", "模板版"]
@@ -1212,7 +1212,7 @@ def main():
     check("格式缺省（对照）：显式指定 --formats docx 时不再提示",
           _b.returncode == 0 and "本次未指定 --formats" not in _ob, tail_line(_ob))
     check("产出 Excel（.xlsx）", any(f.endswith(".xlsx") for f in produced))
-    # 无 --source-docx 时 1 修订版降级为 4 红线标记修订版（去重），故实出 9 类 HTML
+    # 无 --source-docx 时 1 修订版降级为 5 红线标记修订版（去重），故实出 9 类 HTML
     check("产出 HTML（.html，9 类全覆盖：无原稿时 1 降级为 4）",
           sum(1 for f in produced if f.endswith(".html")) >= 9)
     # --- v3.28.0：PPT 讲解版与思维导图（一物两件）；快速档 fmts 不含 pptx/mindmap，须 skip 保持项数守恒 ---
@@ -1220,16 +1220,16 @@ def main():
     # 早期写法用一条 skip（「思维导图三形态」）顶掉全量档四条 check，导致 fast 比 full 少 4 项，
     # 而 check_smoke_count 会拿 fast 的 total 去比文档——两档不再守恒时它就误报。此处改为一一对应。
     if a.fast:
-        skip("产出 PPT 讲解版（.pptx，仅 2/8/9 三类）", "快速档已跳过（跑全量档加 --full）")
-        skip("PPT 不套原稿操作件（1/3/4/5/6/7 无 .pptx）", "快速档已跳过")
-        skip("产出 思维导图 SVG（默认静态形态，2/8/9/10 四类）", "快速档已跳过（跑全量档加 --full）")
+        skip("产出 PPT 讲解版（.pptx，仅 3/8/9 三类）", "快速档已跳过（跑全量档加 --full）")
+        skip("PPT 不套原稿操作件（1/2/4/5/6/7 无 .pptx）", "快速档已跳过")
+        skip("产出 思维导图 SVG（默认静态形态，3/8/9/10 四类）", "快速档已跳过（跑全量档加 --full）")
         skip("产出 思维导图 HTML（--mindmap-html，四类）", "快速档已跳过")
         skip("产出 思维导图 PNG（--mindmap-png 兜底，四类）", "快速档已跳过")
         skip("导图覆盖集外无产物（原稿操作件无导图）", "快速档已跳过")
         skip("导图 HTML 自检（可折叠树/零外链）", "快速档已跳过")
         skip("导图 SVG 自检（合法标记/零外链/含内容）", "快速档已跳过")
     else:
-        check("产出 PPT 讲解版（.pptx，仅 2/8/9 三类）",
+        check("产出 PPT 讲解版（.pptx，仅 3/8/9 三类）",
               sum(1 for f in produced if f.endswith(".pptx")) == 3)
         _orig_ops = ("修订版", "清洁版", "红线", "批注版", "脱敏", "照录")
         check("PPT 不套原稿操作件（1/3/4/5/6/7 无 .pptx）",
@@ -1295,7 +1295,7 @@ def main():
                 _txt = "\n".join(sh.text_frame.text
                                  for sl in _prs.slides
                                  for sh in sl.shapes if sh.has_text_frame)
-                ok_ppt = len(_prs.slides._sldIdLst) >= 3 and "不构成最终法律意见" in _txt
+                ok_ppt = len(_prs.slides._sldIdLst) >= 3 and "不构成法律意见" in _txt
                 why_ppt = f"{len(_prs.slides._sldIdLst)} 页"
             except Exception as e:
                 ok_ppt, why_ppt = False, repr(e)
@@ -1343,7 +1343,7 @@ def main():
     # --- 2.x 降级链 1→4 与 原稿级修订粒度（v3.26.15 新增；v3.27.0 编号随 3/4/5 互换更新）---
     print("\n[2.x] 降级链 1→4（无原稿→红线标记修订版）· 原稿级修订粒度（有原稿）")
     _xdir = os.path.join(work, "降级链")
-    # (a) 无 --source-docx：类型 1 必须按设计降级为 4 红线标记修订版（不得冒充原稿修改）
+    # (a) 无 --source-docx：类型 1 必须按设计降级为 5 红线标记修订版（不得冒充原稿修改）
     _xmk = run([PY, os.path.join(HERE, "make-docx.py"), spec,
                 "--reviewer", "SMOKE-TEST", "--ts", datetime.datetime.now().strftime("%Y%m%d-%H%M"),
                 "--formats", "docx,md", "--out", _xdir, "--types", "tracked,report"])
@@ -1394,7 +1394,7 @@ def main():
         body = "\n".join(p.text for p in d.paragraphs)
         check("报告含免责声明（报告段＋使用段全文）",
               "免责声明" in body and "现行有效" in body
-              and "须人工复审核查" in body and "商业使用须获作者书面授权" in body)
+              and "须人工复核" in body and "商业使用须作者书面授权" in body)
         check("报告含风险描述与法条", "风险描述" in body and "法律依据" in body)
     except Exception as e:
         check("报告内容自检", False, str(e))
@@ -1489,7 +1489,7 @@ def main():
 
     # --- 3.z 交付物呈现口径（文档型不人为增加抬头；元数据进文档属性；3/6/7 零批注） ---
     print("\n[3.z] 交付物呈现口径（去抬头 · 文档属性 · 零批注）")
-    # 本综合用例无 --source-docx：类型 1 已降级为 4 红线标记修订版，故以「红线标记修订版」入表
+    # 本综合用例无 --source-docx：类型 1 已降级为 5 红线标记修订版，故以「红线标记修订版」入表
     # （slug 仅作标注，查找靠中文名）；修订版不入表（无原稿不产出，由 [2.x] 单独验证）。
     _DOC_KINDS = {"红线标记修订版": "redline", "清洁版": "clean",
                   "原文脱敏版": "masked", "原文照录版": "original"}
@@ -2856,7 +2856,7 @@ def main():
         # 这两条正好对应两类病害：①「默认要求做一件做不到的事」（逻辑不自洽）；
         # ②「库数少了一个」（数字口径漂移）——都是文案改一半就复发的。
         for _tag, _old, _new, _kw in [
-            ("默认交付物含本版做不出的 E 类", "不选则默认出 A、B", "不选则默认出 A、B、E",
+            ("默认交付物含本版做不出的 B 类", "不选则默认出 A", "不选则默认出 A、B",
              "默认交付物含本版做不出的"),
             ("行业清单缺「建筑地产」", "建筑地产", "其他行业", "缺「建筑地产」"),
             # v3.47.1：顶层作答方式退回数字主写法须报（字母化的答法断层）。
@@ -4108,7 +4108,7 @@ def main():
         _sp.loader.exec_module(_mk)
         _qd = _QD()
         _qd.add_paragraph("第一条 甲方应支付价款。")
-        _qd.add_paragraph("免责声明：AI不能替代人工，不构成最终法律意见。")
+        _qd.add_paragraph("免责声明：本技能为 AI 法律辅助工具，不构成法律意见。")
         _qd.add_paragraph("起草说明与免责")
         _qd.add_paragraph("本段为起草说明，正式稿请删除。")
         _qd.add_paragraph("第二条 乙方应交付货物。")

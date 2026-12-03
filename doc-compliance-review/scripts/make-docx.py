@@ -9,28 +9,28 @@
 文档合规审查助手AI合同 · 交付物产出脚本（10 类型 × WORD/MD，统一命名）
 ===============================================================================
 交付物类型（勾选框 · 多选，**一次全部显示供勾选**，产出前询问用户）：
-  1) 修订版（首选）        2) 审查意见报告        3) 清洁版
-  4) 红线标记修订版        5) 审查意见批注版      6) 原文脱敏版
+  1) 修订版（首选）        2) 审查意见批注版      3) 审查意见报告
+  4) 清洁版                5) 红线标记修订版      6) 原文脱敏版
   7) 原文照录版            8) 文件比对报告        9) 新旧比对       10) 模板版
-  · 编号排序＝使用频率优先（1、2 默认两类置前）＋档位分组其次（保真类 3-6 → 照录 7 → 新建 8-10）；
-    编号一经发布不再变动，新增取下一个空号（设计文档 §2.4）。
-  · 未勾选时默认产出 1、2 两类（修订版／审查意见报告；--types 可显式指定，亦可用中文类型名）。
+  · 编号排序＝修订版 1 置前，其余按使用者指定顺位（2 批注／3 报告／4 清洁／5 红线／6 脱敏／7 照录／8-10 新建）；
+    编号一经发布不再变动，新增取下一个空号（设计文档 §2.4）；本次 B–E 顺位重排系使用者明确指定，为唯一例外。
+  · 未勾选时默认只产出 1 一类（修订版；--types 可显式指定，亦可用中文类型名）。
   · 类型 1（修订版）：Word 原生修订痕迹（w:ins/w:del），可逐条接受/拒绝；
     **只标到改动的最小范围**——句读对齐后对改写块再做字符级细分，差异过大才整段替换。
     **给 --source-docx 时走原稿级修订**：在原稿既有 run 之间插痕迹，版式沿用原稿。
-  · 类型 4（红线标记修订版）：粒度同 1，痕迹改用灰色删除线／红色下划线，不依赖 Word 修订功能。
+  · 类型 5（红线标记修订版）：粒度同 1，痕迹改用灰色删除线／红色下划线，不依赖 Word 修订功能。
     **给 --source-docx 时同样以原稿为底**（同一套定位逻辑，痕迹换成纯格式标记）。
-  · 类型 5（批注版）：**原稿就地批注**——给 `--source-docx` 时以原稿为底，正文一字不改，
+  · 类型 2（批注版）：**原稿就地批注**——给 `--source-docx` 时以原稿为底，正文一字不改，
     每条意见以 Word 批注锚定到原稿对应段落；无原稿时才回退「重建清单」形态，
     并在文件名与文档属性标注「非原稿批注」（与 1 修订版同一条硬性要求）。
     需 python-docx>=1.2，低版本回退重建形态并标注。`--comments` 为兼容保留的等价开关。
-  · **不人为增加抬头（保持原版观感）**：1、3、4、6、7 五类＝还原原文的交付物，
+  · **不人为增加抬头（保持原版观感）**：1、4、5、6、7 五类＝还原原文的交付物，
     标题即原文标题（**不加「（修订模式）」等类型后缀**）、正文**不加「说明：…」段**；
     类型／审查人／轮次／时间写入 **docx 核心属性**（资源管理器右键「属性」即见）与文件名。
-    1、4 另在标题上挂 **1 条「这是什么文件」批注 ＋ 每处修改 1 条意见批注**；
-    3、6、7 **零批注**（可能对外发出或纯原文转录，不夹带内部审查意见）。
-    5 批注版走原稿路线时正文即原稿，同样不加抬头；只有降级重建形态才是新写文书。
-    报告类（5、8、9、10）是本技能新写的文书，标题与报告免责声明属文书固有内容，不适用此节。
+    1、5 另在标题上挂 **1 条「这是什么文件」批注 ＋ 每处修改 1 条意见批注**；
+    4、6、7 **零批注**（可能对外发出或纯原文转录，不夹带内部审查意见）。
+    2 批注版走原稿路线时正文即原稿，同样不加抬头；只有降级重建形态才是新写文书。
+    报告类（2、8、9、10）是本技能新写的文书，标题与报告免责声明属文书固有内容，不适用此节。
   · 类型 8（文件比对报告）：比对**两份文件 / 两个版本**（如对方回稿 ↔ 我方上版），
     输入 spec.compare{a_text,b_text,a_label,b_label}，或命令行 --cmp-a/--cmp-b 指定文本文件；
     未提供两份全文时，自动降级为「条款级变更台账」（原文 ↔ 修改后）。
@@ -71,10 +71,10 @@ AI 侧必须先按 SKILL.md 1.0.2 第 10 项问满三次。
   默认输出目录：<工作根目录>\输出（工作根目录按候选链自动探测，见 set-workdir.py；
                 可用 --out 覆盖；--subdir 建子文件夹）
   （--ts 建议由 AI 传入准确时间，勿依赖本机时钟）
-  --types 可用 slug（tracked/redline/clean/report/reportc/masked/original/diff/compare/template）或中文类型名。
-  --source-docx <原稿.docx>：半档C 排版保真，对 1修订版/5批注版/3清洁版/4红线版/6脱敏版/7照录版 生效；
-                            1、3 在原稿既有 run 之间插修订痕迹（w:ins/w:del 或红线格式），
-                            4 只挂批注、正文一字不改，5、6、7 只做段落级替换文字；均保留原稿版式。
+  --types 可用 slug（tracked/reportc/report/clean/redline/masked/original/diff/compare/template）或中文类型名。
+  --source-docx <原稿.docx>：半档C 排版保真，对 1修订版/2批注版/4清洁版/5红线版/6脱敏版/7照录版 生效；
+                            1、5 在原稿既有 run 之间插修订痕迹（w:ins/w:del 或红线格式），
+                            2 只挂批注、正文一字不改，4、6、7 只做段落级替换文字；均保留原稿版式。
                              **格式预读**：按文件头判断真实格式（不看扩展名）——.docx 直接用；
                              Word 97-2003 二进制（.doc 及改过扩展名的）用 LibreOffice 转成 .docx 后使用；
                              转换不可用或条款定位不到则自动回退样式档位，并按降级口径标注。
@@ -292,10 +292,10 @@ def apply_brand_header(doc, height_cm=1.2):
 REVIEWER = ""; ROUND = "1"; TS = ""; SOURCE = "contract"
 SLUGS = {
     "tracked":  "修订版",
+    "reportc":  "审查意见批注版",
     "report":   "审查意见报告",
     "clean":    "清洁版",
     "redline":  "红线标记修订版",
-    "reportc":  "审查意见批注版",
     "masked":   "原文脱敏版",
     "original": "原文照录版",
     "diff":     "文件比对报告",
@@ -303,13 +303,14 @@ SLUGS = {
     "template": "模板版",
 }
 # 10 类交付物（勾选框 · 多选，一次全部显示供勾选；顺序即清单排列顺序）
-# 编号排序规则（v3.27.0 定稿）：使用频率优先（默认两类 1、2 置前）＋档位分组其次
-# （保真类 3清洁/4红线/5批注/6脱敏 → 照录类 7 → 新建类 8/9/10）。
-# **编号一经发布不再变动**：新增交付物取下一个空号，不得插队重排（设计文档 §2.4）。
-TYPE_ORDER = ["tracked", "report", "clean", "redline", "reportc",
+# 编号排序规则（v3.27.0 定稿，本次按使用者指定重排 B–E）：修订版 1 置前，其余按指定顺位
+# （保真类 2批注/4清洁/5红线/6脱敏 → 照录类 7 → 新建类 8/9/10）。
+# **编号一经发布不再变动**：新增交付物取下一个空号，不得插队重排（设计文档 §2.4）；
+# 本次 B–E 顺位重排系使用者明确指定，为唯一例外。
+TYPE_ORDER = ["tracked", "reportc", "report", "clean", "redline",
               "masked", "original", "diff", "compare", "template"]
-# 用户未勾选时的默认产出：1 修订版 / 2 审查意见报告
-DEFAULT_TYPES = ["tracked", "report"]
+# 用户未勾选时的默认产出：仅 1 修订版（使用者指定，默认只这一类）
+DEFAULT_TYPES = ["tracked"]
 
 # ---- 保真档位体系（设计文档：maint/design/保真档位体系-设计说明-v3.1-定稿.md）----
 # 第 1 步（立体系，行为不变）：仅登记要求类型真源与解析器，生成流程暂不消费；
@@ -317,10 +318,10 @@ DEFAULT_TYPES = ["tracked", "report"]
 # 键序必须与 TYPE_ORDER 完全一致（含顺序），由 check.py::check_tier_requirement 守卫。
 TIER_REQUIREMENT = {
     "tracked":  "ORIGINAL_STRICT",       # 1 修订版：任何情况都必须原稿级
-    "report":   "CITE_FIDELITY",         # 2 审查意见报告：版式 NEWDOC，引文须逐字取自原稿
-    "clean":    "ORIGINAL_STRICT",       # 3 清洁版
-    "redline":  "ORIGINAL_STRICT",       # 4 红线标记修订版
-    "reportc":  "ORIGINAL_STRICT",       # 5 审查意见批注版
+    "reportc":  "ORIGINAL_STRICT",       # 2 审查意见批注版
+    "report":   "CITE_FIDELITY",         # 3 审查意见报告：版式 NEWDOC，引文须逐字取自原稿
+    "clean":    "ORIGINAL_STRICT",       # 4 清洁版
+    "redline":  "ORIGINAL_STRICT",       # 5 红线标记修订版
     "masked":   "CONTENT_ONLY",          # 6 原文脱敏版：只管内容，不管版式
     "original": "ORIGINAL_IF_AVAILABLE", # 7 原文照录版：有原稿必须原稿级，无原稿降级即合规
     "diff":     "NEWDOC_ONLY",           # 8 文件比对报告
@@ -457,7 +458,7 @@ MASK_TYPES = (_d.ALL_TYPES.split(",") if _d is not None
 # ---------- 交付物说明：写进文档属性／批注，不占正文版面 ----------
 # 当前正在写入的档位（主流程在生成前设置，set_meta 写入文档属性；不属于档位体系的类保持空串）
 CURRENT_TIER, CURRENT_TIER_REASON, CURRENT_SRC_KIND = "", "", ""
-# 全轮档位台账：slug → (tier, reason)；2 审查意见报告的保真注记（§3.3）由此读取。
+# 全轮档位台账：slug → (tier, reason)；3 审查意见报告的保真注记（§3.3）由此读取。
 # report 在主流程中被挪到最后生成，正是为了保证台账到报告生成时已完整。
 TIER_LEDGER = {}
 
@@ -497,7 +498,7 @@ def set_meta(doc, spec, slug, fallback=""):
                 doc.custom_properties["dcr-source-kind"] = CURRENT_SRC_KIND
         if fallback:
             # 两种降级不能混为一谈：完全没落到原稿（重建）vs 部分条款没落位（仍是原稿件）
-            # 5 批注版的落位与否看 COMMENT_FALLBACK（tracked/redline 用 REV_FALLBACK），
+            # 2 批注版的落位与否看 COMMENT_FALLBACK（tracked/redline 用 REV_FALLBACK），
             # 措辞也随类型变：批注版「没落位」＝这条意见没挂上，不是正文没改。
             _is_cm = (slug == "reportc")
             _st = COMMENT_FALLBACK if _is_cm else REV_FALLBACK
@@ -543,7 +544,7 @@ def add_delivery_note(doc, runs, slug, spec=None):
 def _note_fields(c):
     """一条审查意见的四个字段，**统一顺序**：评级→风险描述→修改建议→法律依据（v3.36.0 定稿）。
 
-    5 批注版、修订版/红线版条款批注、原稿就地批注、报告正文、Excel 审查意见表共用此顺序，
+    2 批注版、修订版/红线版条款批注、原稿就地批注、报告正文、Excel 审查意见表共用此顺序，
     避免同一条意见在不同交付物里长得不一样。
     """
     if not (c.get("rating") or c.get("comment") or c.get("basis") or c.get("revised")):
@@ -782,7 +783,7 @@ def add_clause_note(doc, runs, c):
     """条款标题上挂 1 条审查意见批注；无实质意见时不挂。
 
     锚点只能取条款标题：修订版的正文文字都在 w:ins／w:del 里，取不到可锚定的 run。
-    措辞与 5 批注版共用 _note_fields（同一份「评级／风险描述／修改建议／法律依据」口径），
+    措辞与 2 批注版共用 _note_fields（同一份「评级／风险描述／修改建议／法律依据」口径），
     避免同一条意见在两类交付物里长得不一样。富文本挂载失败时降级纯文本批注。
     """
     if not runs or not can_comment(doc):
@@ -821,9 +822,9 @@ def render_diff_runs(p, o, v, kind):
 DISCLAIMER_REPORT = ("本报告仅基于所提供文档之文本字面表述和当事人表述以及需求，进行理解与风险提示，"
                      "不代表对交易背景、履约事实或商业安排的确认，所引法条、判例、法院名称、标准号、示范文本及链接"
                      "请以现行有效版本为准，使用者应自行核验其真实性与现行有效性。")
-DISCLAIMER_USAGE = ("免责声明：AI不能替代人工，人工不能依赖AI，个人仅限研究、学习、交流、体验自用，商业使用须获作者书面授权；本技能仅作为辅助法律工作，不构成最终法律意见，不可直接作为决策依据，须人工复审核查；条文检索与适用要件呈现仅为法律信息提供，不预测案件结果、不判断具体情形是否成立；"
-                    "使用风险与后果由使用者自行承担。"
-                    "使用即为已知晓后果并免责作者，否则，请勿使用！")
+DISCLAIMER_USAGE = ("免责声明：本技能为 AI 法律辅助工具，不替代人工、不应依赖；个人限学习、研究、交流、体验等非商业自用，商业使用须作者书面授权；输出不构成法律意见、不得作为决策依据，须人工复核；"
+                    "条文检索与要件呈现仅为法律信息，不预测结果、不判断个案成立；"
+                    "风险自负，使用即视为接受，作者不担责，否则勿用。")
 
 
 def add_disclaimer(doc, spec):
@@ -879,7 +880,7 @@ def doc_trackchanges(spec):
     return doc
 
 def doc_redline(spec):
-    """4 红线标记修订版：同 tracked 的呈现口径，痕迹用删除线/下划线而非 Word 修订。
+    """5 红线标记修订版：同 tracked 的呈现口径，痕迹用删除线/下划线而非 Word 修订。
 
     有原稿 .docx 时同样走原稿级修订（痕迹是格式标记，不依赖 Word 修订功能）。
     """
@@ -902,7 +903,7 @@ def doc_redline(spec):
     return doc
 
 def doc_clean(spec):
-    """3 清洁版：零批注（可能发对方），类型信息只进文档属性与文件名。"""
+    """4 清洁版：零批注（可能发对方），类型信息只进文档属性与文件名。"""
     _sd = from_source_docx(spec, "clean")
     if _sd is not None:
         return set_meta(_sd, spec, "clean")
@@ -946,7 +947,7 @@ def doc_report(spec):
     return doc
 
 def doc_report_comments(spec):
-    """5 审查意见批注版：**原稿就地批注**——正文保持原稿一字不改，意见以 Word 批注锚定到对应条款。
+    """2 审查意见批注版：**原稿就地批注**——正文保持原稿一字不改，意见以 Word 批注锚定到对应条款。
 
     有可读原稿时走 from_source_docx_comment（原稿做底，段落／run 格式／版式全不动）；
     无原稿、原稿打不开或一条都定位不到时，才回退下面「重建清单」形态——它是**新写文书**，
@@ -1011,7 +1012,7 @@ def doc_diff(spec):
 
 # ---------- 半档 C：以原稿 docx 做底 ＋ 段落级替换（排版保真） ----------
 # 只换文字、不增删段落：字体/字号/对齐/缩进/行距/页边距/页眉页脚/表格/图片全部沿用原稿。
-# 适用于"不改段落数、只换文字"的三类：3清洁版 / 6脱敏版 / 7照录版。
+# 适用于"不改段落数、只换文字"的三类：4清洁版 / 6脱敏版 / 7照录版。
 SOURCE_DOCX = ""   # 预读后**可用**的原稿路径（.doc 已转换）；为空时走 B 档（样式档位重建）
 RAW_SOURCE_DOCX = ""   # 使用者原样给的路径（可能是 .doc/.wps，也可能路径根本不存在）
 
@@ -1238,7 +1239,7 @@ def from_source_docx(spec, kind):
 
 # ---------- 半档 C 结束 ----------
 
-# ---------- 半档 C·修订：以原稿做底注入修订痕迹（1 修订版 / 4 红线版） ----------
+# ---------- 半档 C·修订：以原稿做底注入修订痕迹（1 修订版 / 5 红线版） ----------
 # 与上面「半档 C」的区别：那一档是**整段换字**（供 5/6/7），这一档是**在既有 run 之间插痕迹**
 # （供 1/4）。前提是原稿段落与条款对得上：按 heading／原文片段定位；定位不到的逐处跳过，
 # **绝不猜** —— 猜错会把修订痕迹打到不相干的条款上，比降级严重得多。
@@ -1255,7 +1256,7 @@ REV_FALLBACK = {"reason": "", "hit": 0, "miss": 0}   # 供主流程读取并在�
 def from_source_docx_rev(spec, kind):
     """原稿级修订：以原稿 docx 为底，把 clauses 的修订注入为痕迹。
 
-    kind=tracked（1 修订版）／redline（4 红线版）。
+    kind=tracked（1 修订版）／redline（5 红线版）。
     原稿格式由 prepare_source 预读（.doc 会先转 .docx）。
     成功返回 doc；返回 None 表示降级（原因已写入 REV_FALLBACK["reason"]）。
     """
@@ -1351,7 +1352,7 @@ def from_source_docx_rev(spec, kind):
     return doc
 
 
-# ---------- 半档 C·批注：以原稿做底挂批注（4 审查意见批注版） ----------
+# ---------- 半档 C·批注：以原稿做底挂批注（2 审查意见批注版） ----------
 # 与「原稿级修订」同一套定位逻辑，区别只在**不写痕迹**：段落文字、run 格式、版式一律不动，
 # 只把 note 绑到定位段落的 run 上。**不做 run 合并**——合并会重写原稿的 run 切分（同一处
 # 文字被拆成多个 run 往往是因为局部加粗/下划线），批注版正文必须与原稿逐段一致，格式也不例外。
@@ -1359,7 +1360,7 @@ COMMENT_FALLBACK = {"reason": "", "hit": 0, "miss": 0}   # 供主流程读取并
 
 
 def from_source_docx_comment(spec):
-    """5 批注版·原稿就地批注：以原稿为底，**正文一字不改**，每条意见挂成 Word 批注。
+    """2 批注版·原稿就地批注：以原稿为底，**正文一字不改**，每条意见挂成 Word 批注。
 
     成功返回 doc（原稿件，段落序列与原稿完全一致）；返回 None 表示降级，原因写入
     COMMENT_FALLBACK["reason"]，调用方回退「重建清单」形态并显式标注「非原稿批注」。
@@ -1635,12 +1636,12 @@ def main():
     ap.add_argument("--reviewer", default=None, help="审查人名称（由使用者填；未提供时交互追问三次，仍空则署「%s」）" % REVIEWER_FALLBACK)
     ap.add_argument("--round", default=None); ap.add_argument("--ts", default=None)
     ap.add_argument("--types", default=None,
-                    help="逗号分隔：tracked,report,clean,redline,reportc,masked,original,diff,compare,template（默认 1、2 两类（修订版／审查意见报告）；全部 10 类请显式列出；亦可写中文类型名）")
+                    help="逗号分隔：tracked,reportc,report,clean,redline,masked,original,diff,compare,template（默认 1 一类（修订版）；全部 10 类请显式列出；亦可写中文类型名）")
     # v3.25.7：默认值改哨兵 None，为的是能区分「用户没指定」与「用户显式写了 docx」。
     # 二者结果相同（都只出 WORD），但前者必须留一句提示——缺省不许不声不响。
     # 真正的兜底值在 FORMAT_FALLBACK 常量，门禁按它而不是按 default 守文档一致性。
     ap.add_argument("--formats", default=None,
-                    help="逗号分隔：docx,md,excel,pdf,html,pptx,mindmap,image（不写则仅 docx；PDF 由 docx 转换；HTML 由 md 转换，加 --html-online 出在线增强版；PPT 仅 2/8/9 报告讲解类；思维导图默认出 SVG，加 --mindmap-html/--mindmap-png 追加折叠树/PNG，覆盖 2/8/9/10 四类；图片 6 种见 --image-formats，覆盖 2/8/9/10 四类）")
+                    help="逗号分隔：docx,md,excel,pdf,html,pptx,mindmap,image（不写则仅 docx；PDF 由 docx 转换；HTML 由 md 转换，加 --html-online 出在线增强版；PPT 仅 3/8/9 报告讲解类；思维导图默认出 SVG，加 --mindmap-html/--mindmap-png 追加折叠树/PNG，覆盖 3/8/9/10 四类；图片 6 种见 --image-formats，覆盖 3/8/9/10 四类）")
     # v3.32.0 image 家族的子格式开关。**必须排在 --formats 之后**：
     # check.py 的数字口径守卫用 `'"--formats".*?help="逗号分隔：([a-z,]+)'` 惰性匹配，
     # 且跨行（re.S）——若把本参数插在 --formats 之上，help 串里的 "png,jpg,..." 会被
@@ -1669,10 +1670,10 @@ def main():
                          "默认关闭；config.json 的 render.brand_logo 可设常开。"
                          "**与 --source-docx 互斥**：原稿做底时页眉属于客户信头，覆盖即毁稿，同给直接报错")
     ap.add_argument("--style", default=None,
-                    help="排版样式档位：default（不改动）/contract（合同风，默认）/official（公文风）；亦可写 spec.style 或 config.json 的 render.style；只对 1、3、4、6、7 五类生效（修订版/清洁版/红线/脱敏/照录）")
+                    help="排版样式档位：default（不改动）/contract（合同风，默认）/official（公文风）；亦可写 spec.style 或 config.json 的 render.style；只对 1、4、5、6、7 五类生效（修订版/清洁版/红线/脱敏/照录）")
     ap.add_argument("--source-docx", default=None,
-                    help="半档C 排版保真：原稿路径。指定后 1修订版/4红线版 在原稿 run 之间插修订痕迹、"
-                         "5批注版 只在原稿上挂批注（正文一字不改）、3清洁版/6脱敏版/7照录版 只替换段落文字"
+                    help="半档C 排版保真：原稿路径。指定后 1修订版/5红线版 在原稿 run 之间插修订痕迹、"
+                         "2批注版 只在原稿上挂批注（正文一字不改）、4清洁版/6脱敏版/7照录版 只替换段落文字"
                          "（均保留字体/对齐/缩进/页边距/页眉页脚/表格）。**按文件头预读真实格式**："
                          ".docx 直接用；Word 97-2003 二进制（.doc 或改过扩展名的）自动用 LibreOffice 转 .docx；"
                          "转不了或条款定位不到则回退并按档位口径标注（文件名＋文档属性＋报告注记＋终端汇总四处）")
@@ -1776,14 +1777,14 @@ def main():
     if not types:
         print("[make-docx] 错误：--types 未包含任何有效类型。"); sys.exit(2)
     # 修订版→红线标记修订版 降级链（仅「未提供可用 .docx 原稿」触发，详见 SKILL.md「修订类两种形态」）：
-    # 选了 1 修订版但本次未提供可用 .docx 原稿时，1 自动降级为 4 红线标记修订版，
+    # 选了 1 修订版但本次未提供可用 .docx 原稿时，1 自动降级为 5 红线标记修订版，
     # 差异在干净文本上以删除线/下划线标出；降级须显式提示，不静默。
     if "tracked" in types and not RAW_SOURCE_DOCX:
         _has_redline = "redline" in types
         types = [t for t in types if t != "tracked"]
         if not _has_redline:
             types.append("redline")
-        print("[make-docx] 降级：修订版（1）未提供可用 .docx 原稿，自动降级为红线标记修订版（4）；"
+        print("[make-docx] 降级：修订版（1）未提供可用 .docx 原稿，自动降级为红线标记修订版（5）；"
               "审查意见报告等其余类型不受影响")
     # v3.25.7：区分「没指定」与「显式写了 docx」——结果一样，但前者要留提示。
     fmt_explicit = a.formats is not None
@@ -1801,10 +1802,10 @@ def main():
     elif a.html_online:
         print("[make-docx] 提示：HTML 将出在线增强版（外链域白名单 %s，需联网）；"
               "涉密/内网件请去掉 --html-online 改用默认离线版。" % "、".join(HTML_CDN_ALLOW))
-    # 兼容：--comments 等价于选中 reportc（批注版＝正式交付物类型 5）
+    # 兼容：--comments 等价于选中 reportc（批注版＝正式交付物类型 2）
     if a.comments and "reportc" not in types:
         types.append("reportc")
-    # 2 审查意见报告挪到最后生成：报告注记（§3.3）要引用**全轮**档位台账，
+    # 3 审查意见报告挪到最后生成：报告注记（§3.3）要引用**全轮**档位台账，
     # 而台账只有各类都生成完才完整——报告先出就会漏注其余类的档位。
     _rep_last = "report" in types
     if _rep_last:

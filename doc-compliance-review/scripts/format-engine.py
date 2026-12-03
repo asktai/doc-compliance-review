@@ -19,8 +19,8 @@
 -------------------------------------------------------------------------------
   EXCEL_GEN    10 类全覆盖                                              → xlsx
   MD_GEN       10 类全覆盖（html 复用本表：md 源 → html_page 包壳）      → md / html
-  PPT_GEN      2/8/9 报告讲解类（PPT_TYPES）                            → pptx
-  MINDMAP_GEN  2/8/9/10 讲解＋模板结构（MINDMAP_TYPES）                 → svg / html / png
+  PPT_GEN      3/8/9 报告讲解类（PPT_TYPES）                            → pptx
+  MINDMAP_GEN  3/8/9/10 讲解＋模板结构（MINDMAP_TYPES）                 → svg / html / png
   （docx 与 pdf 不在本文件：docx 由 make-docx.py 的 DOC_GEN 生成，
     pdf 由 docx 经 LibreOffice 无头转换——两条都不属于「纯写出」，故留在调用侧）
 
@@ -156,9 +156,9 @@ HTML_CDN_ALLOW = ("cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com
 # 格式 × 类型覆盖矩阵：docx/md/html/excel/pdf 为 10 类全覆盖（既有行为），下表只登记**有子集限制**的两档。
 # 不在覆盖集内、又被 --formats 选中 → 跳过并在终端汇总提示（不阻断、不静默）。
 # 原则：PPT/导图是「讲给人看」的形态，仅覆盖 NEWDOC_ONLY / CITE_FIDELITY 类；
-# 原稿操作件（1/3/4/5/6/7）的交付承诺是原稿观感/痕迹，做成幻灯片/导图既不保真也无意义（守卫 check_format_matrix 第 5 条）。
-PPT_TYPES = ("report", "diff", "compare")            # 2/8/9：报告讲解类
-MINDMAP_TYPES = ("report", "diff", "compare", "template")  # 2/8/9/10：讲解类＋模板结构
+# 原稿操作件（1/2/4/5/6/7）的交付承诺是原稿观感/痕迹，做成幻灯片/导图既不保真也无意义（守卫 check_format_matrix 第 5 条）。
+PPT_TYPES = ("report", "diff", "compare")            # 3/8/9：报告讲解类
+MINDMAP_TYPES = ("report", "diff", "compare", "template")  # 3/8/9/10：讲解类＋模板结构
 # 原文脱敏版默认 **12 类全脱**（含信用代码/金额/地址/人名；比例不脱）。
 # 真源＝desensitize.py 的 ALL_TYPES，此处直接取用，避免两处各写一份而漂移。
 MASK_TYPES = (_d.ALL_TYPES.split(",") if _d is not None
@@ -382,7 +382,7 @@ MD_GEN = {
 }
 
 # ---------- 思维导图导出（v3.28.0 · 一物两件：交互折叠树 HTML ＋ matplotlib PNG） ----------
-# 覆盖集见 MINDMAP_TYPES（2/8/9/10）；原稿操作件不出导图（内容是逐句 diff，压成节点丢信息）。
+# 覆盖集见 MINDMAP_TYPES（3/8/9/10）；原稿操作件不出导图（内容是逐句 diff，压成节点丢信息）。
 # 数据结构单一真源 mm_tree()：HTML 与 PNG 两个渲染器共用同一棵树，不许各写一套（铁律第 12 条）。
 
 def mindmap_svg(root, nodes):
@@ -494,7 +494,7 @@ def mindmap_html(root, nodes, slug, spec, ctx):
 <main class="mm-page">
   <h1>%(root)s</h1>
   %(body)s
-  <div class="mm-foot">%(meta)s　｜　本文件由「文档合规审查助手AI合同」生成，仅供辅助参考，不构成最终法律意见。</div>
+  <div class="mm-foot">%(meta)s　｜　本文件由「文档合规审查助手AI合同」生成，仅供辅助参考，不构成法律意见。</div>
 </main>
 <script>%(js)s</script>
 </body></html>
@@ -651,7 +651,7 @@ def _img_card_canvas(spec):
         dr.rectangle([x, 320, x + 460, 332], fill=_img_hex(col))
         dr.text((x + 40, 380), str(val), font=f_num, fill=_img_hex(col))
         dr.text((x + 40, 540), lab, font=f_lab, fill=_img_hex("fg2"))
-    dr.text((70, 730), "本图由「文档合规审查助手AI合同」生成，仅供辅助参考，不构成最终法律意见。",
+    dr.text((70, 730), "本图由「文档合规审查助手AI合同」生成，仅供辅助参考，不构成法律意见。",
             font=_img_font(24)[0], fill=_img_hex("fg2"))
     dr.text((70, 780), "逐条意见与法律依据以 WORD / HTML 报告正文为准。",
             font=_img_font(24)[0], fill=_img_hex("fg2"))
@@ -718,7 +718,7 @@ def _img_long_canvas(spec, slug):
                 y += 34
             dr.line([pad, y + 8, W - pad, y + 8], fill=_img_hex("line"), width=1)
             y += 26
-    dr.text((pad, y + 20), "本图由「文档合规审查助手AI合同」生成，仅供参考，不构成最终法律意见。",
+    dr.text((pad, y + 20), "本图由「文档合规审查助手AI合同」生成，仅供参考，不构成法律意见。",
             font=f_meta, fill=_img_hex("fg2"))
     return img, dr
 
@@ -749,7 +749,7 @@ def img_svg(root, nodes, spec):
         parts.append('<text x="%d" y="580" font-size="28" fill="#5A6478">%s</text>'
                      % (x + 40, esc(lab)))
     parts.append('<text x="70" y="760" font-size="24" fill="#5A6478">'
-                 '本图由「文档合规审查助手AI合同」生成，仅供辅助参考，不构成最终法律意见。</text>')
+                 '本图由「文档合规审查助手AI合同」生成，仅供辅助参考，不构成法律意见。</text>')
     parts.append('<text x="70" y="810" font-size="24" fill="#5A6478">'
                  '逐条意见与法律依据以 WORD / HTML 报告正文为准。</text>')
     parts.append("</svg>")
@@ -918,7 +918,7 @@ except Exception:
 BRAND = {"navy": (0x0B, 0x20, 0x38), "gold": (0xC9, 0xA2, 0x4A),
          "r3": (0xD8, 0x44, 0x3C), "r2": (0xE3, 0xA6, 0x37), "r1": (0x3E, 0x9B, 0x6B),
          "fg2": (0x5A, 0x64, 0x78), "line": (0xE3, 0xE7, 0xEF)}
-PPT_DISCLAIM = "本演示由「文档合规审查助手AI合同」生成，仅供辅助参考，不构成最终法律意见；须人工复审核查后方可据此决策。"
+PPT_DISCLAIM = "本演示由「文档合规审查助手AI合同」生成，仅供辅助参考，不构成法律意见；须人工复核后方可据此决策。"
 PPT_MAX_SLIDES = 80   # 逐条意见一页一条，大合同封顶；超出并入分组页
 
 def _ppt_text(slide, x, y, w, h, text, size=18, bold=False, color="fg2", align=None):
@@ -1452,7 +1452,7 @@ def html_page(slug, spec, body, ctx, online=False):
 </div>%(banner)s
 <main class="page">
 %(body)s
-<div class="foot">%(meta)s　｜　本文件由「文档合规审查助手AI合同」生成，仅供辅助参考，不构成最终法律意见；须人工复审核查后方可据此决策。</div>
+<div class="foot">%(meta)s　｜　本文件由「文档合规审查助手AI合同」生成，仅供辅助参考，不构成法律意见；须人工复核后方可据此决策。</div>
 </main>
 <script>%(js)s</script>
 </body></html>
