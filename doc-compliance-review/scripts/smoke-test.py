@@ -4680,6 +4680,38 @@ def main():
               "check_legal_db_names_reachable" in _g6
               and "check_legal_db_names_reachable()" in _g6,
               "门禁未接线")
+
+        # 版本警示：pending.note 里的关键警告必须带进核验表。
+        # **只说「跨该日期须注明版本」是不够的**——《网络安全法》条号已大幅后移，
+        # 按 2016 版条号引现行法会指到别的条文去；风险写在 note 里，输出一句
+        # 「须注明版本」等于把风险说没了（2026-12-04 独立审查实证）。
+        _db6b = json.loads(open(_dbp, encoding="utf-8").read())
+        _pend6 = []
+        for _ln, _mm in (_db6b.get("meta") or {}).items():
+            _pn6 = (_mm.get("pending") or {}).get("note") or ""
+            if _pn6:
+                _pend6.append((_ln, _pn6))
+        _miss6 = []
+        for _ln, _pn6 in _pend6:
+            _one6 = _lv.verify(_lv.extract_cites("《%s》第1条。" % _ln), _db6b)
+            _nt6 = (_one6[0].get("note") or "") if _one6 else ""
+            if _pn6.strip("*")[:24] not in _nt6:
+                _miss6.append(_ln)
+        check("版本警示：pending.note 里的关键警告必须带进核验表（不得只说「须注明版本」）",
+              not _miss6,
+              "未带出的法：%s" % ("、".join(_miss6) or ""))
+
+        # 版本警示：pending.note 不得写「条号基本未动」这类与事实相反的话。
+        # 《网络安全法》2025-10-28 修正实际大幅后移条号（旧四十→新四十二等），
+        # 旧 note 写「条号基本未动」会直接误导使用者按旧条号引现行法。
+        _bad6 = []
+        for _ln, _mm in (_db6b.get("meta") or {}).items():
+            _pn6 = (_mm.get("pending") or {}).get("note") or ""
+            if "条号基本未动" in _pn6:
+                _bad6.append(_ln)
+        check("版本警示：pending.note 不得出现「条号基本未动」等与事实相反的表述",
+              not _bad6,
+              "仍写「条号基本未动」的法：%s" % ("、".join(_bad6) or ""))
     except Exception as e:                                     # noqa: BLE001
         check("法条库与核验链路咬合自检", False, repr(e))
 
