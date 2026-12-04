@@ -74,6 +74,30 @@ from collections import Counter
 import hashlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _read_skill_full(skill_path):
+    """读「精简入口 SKILL.md ＋ 完整规范 references/full-spec.md」合并体。
+
+    2026-12-04 入口瘦身：原 SKILL.md（262KB）拆成 ~59KB 精简入口 ＋
+    逐字保留的 references/full-spec.md。冒烟里有大量断言是「某口径句在某章节」
+    （1.6 禁令、二十六节快审、红字口径…），这些句子已搬到完整规范里。
+    若只读入口，会「查无此文」→ 30 项假红；正确读法是合并体，与 check.py
+    的 _read_skill() 完全对称。完整规范不存在时（老形态副本）退回只读入口。
+    """
+    parts = []
+    try:
+        with open(skill_path, encoding="utf-8") as f:
+            parts.append(f.read())
+    except OSError:
+        pass
+    full = os.path.join(os.path.dirname(skill_path), "references", "full-spec.md")
+    if os.path.exists(full):
+        with open(full, encoding="utf-8") as f:
+            parts.append(f.read())
+    return "\n".join(parts)
+
+
 # 冒烟结果台账（运行侧生成物，不随开发侧留存；供 check.py 校验文档所写项数是否为真）
 SMOKE_LEDGER = os.path.join(os.path.dirname(HERE), "core", "_smoke-baseline.json")
 sys.path.insert(0, HERE)
@@ -343,6 +367,14 @@ def _inject_gate_tests(tmp):
             _src_f = os.path.join(_root_dir, _f)
             if os.path.exists(_src_f):
                 shutil.copy(_src_f, base)
+        # v3.54.0 入口瘦身后：check.py 读「入口＋完整规范」合并体，
+        # 副本必须带上 references/full-spec.md，否则守卫读的是残缺文本——
+        # 注入改了 SKILL.md 里的锚点，守卫却因另一半缺失走了不同分支，
+        # 出现「注入成功但守卫不报错」的假红。
+        _fs_src = os.path.join(_root_dir, "references", "full-spec.md")
+        if os.path.exists(_fs_src):
+            os.makedirs(os.path.join(base, "references"), exist_ok=True)
+            shutil.copy(_fs_src, os.path.join(base, "references", "full-spec.md"))
         # v3.35.2：带上 version.json 与 VERSION.md —— 清单门禁两个文件缺一就早早 return，
         # 副本里没有它们时用例会「通过」但什么都没验（假绿的典型形状）。
         for _f in ("version.json", "VERSION.md"):
@@ -547,12 +579,24 @@ def _inject_gate_tests(tmp):
     #     读不到 1.0.3 段会报「缺落点」，与注入点无关（假红）。这里用真 SKILL.md。
     #     rewrite() 拼的是 scripts/ 子目录，SKILL.md 在副本根，故这两条手动读写。
     def _rw_skill(old, new):
-        _fp = os.path.join(base, "SKILL.md")
-        _t = open(_fp, encoding="utf-8").read()
-        if old not in _t:
-            return False
-        open(_fp, "w", encoding="utf-8").write(_t.replace(old, new, 1))
-        return True
+        """改副本里含锚点的那份文档（入口瘦身后锚点可能在 SKILL.md 或 full-spec.md）。
+
+        check.py 读「入口＋完整规范」合并体，改任一份都能触发守卫；
+        锚点在哪就改哪，命中不了才判「注入点未命中」。
+        """
+        # 入口瘦身后，不少锚点在**入口与完整规范里各有一份**（如菜单 X 项）。
+        # 门禁读「入口＋完整规范」合并体，只改一份另一份仍在 → 守卫不报错、
+        # 注入测试假红。故两块文件里凡出现 old 全部替换。
+        hit = False
+        for rel in ("SKILL.md", os.path.join("references", "full-spec.md")):
+            fp = os.path.join(base, rel)
+            if not os.path.exists(fp):
+                continue
+            t = open(fp, encoding="utf-8").read()
+            if old in t:
+                open(fp, "w", encoding="utf-8").write(t.replace(old, new))
+                hit = True
+        return hit
 
     if _rw_skill("A 全部接受后再审", "甲 全部接受后再审"):
         bad, errs, _ = run_gate("revision_base")
@@ -3080,10 +3124,12 @@ def main():
     # 还被迫在一个动作里同时决定两件事。文本早就分成两问（清单第 6、7 项），
     # 是**举例写法**「组合皆合法」被照抄成了选项清单。三项判据各自独立，缺一即留缺口。
     _sk64 = os.path.join(_mr, "SKILL.md")
+    _fs64 = os.path.join(_mr, "references", "full-spec.md")
     _b64 = None
     try:
         _b64 = open(_sk64, "rb").read()
-        _t64 = _b64.decode("utf-8")
+        # 读合并体做存在性断言：入口瘦身后口径句（1.6 禁令等）已搬到 full-spec.md。
+        _t64 = _read_skill_full(_sk64)
         _lack = [n for n, k in (("总纲通则", "一个提问只装一个答案维度"),
                                 ("1.6 禁令", "不得合并成一题"),
                                 ("举例声明", "不是候选项")) if k not in _t64]
@@ -3091,16 +3137,29 @@ def main():
               not _lack, ("缺：%s" % "、".join(_lack)) if _lack else "三项齐备")
 
         def _inj64(name, needle, repl, want):
-            """改坏副本 SKILL.md → 跑副本门禁 → 按字节还原；替换未命中判「锚点漂移」，不判据失效。"""
-            _mut = _t64.replace(needle, repl, 1)
-            if _mut == _t64:
+            """改坏副本里含锚点的那份文件 → 跑副本门禁 → 按字节还原。
+
+            入口瘦身后锚点可能在 SKILL.md 入口，也可能在 references/full-spec.md。
+            check.py 读「入口＋完整规范」合并体，改任一份都能触发守卫；
+            但必须改**含锚点的那一份**——把合并体整段写回 SKILL.md 会毁掉入口结构。
+            替换未命中判「锚点漂移」，不判据失效。
+            """
+            # 锚点可能在入口、完整规范、或**两份都有**——合并体里只要还有一份
+            # 守卫就不报错，故两块凡出现 needle 全部替换，并逐个记录原文用于还原。
+            targets = [p for p in (_sk64, _fs64)
+                       if os.path.exists(p) and needle in open(p, encoding="utf-8").read()]
+            if not targets:
                 check("注入[%s] 锚点" % name, False, "锚点漂移，注入无效（先修锚点再谈判据）")
                 return
-            open(_sk64, "wb").write(_mut.encode("utf-8"))
+            backups = {p: open(p, "rb").read() for p in targets}
+            for p in targets:
+                cur = backups[p].decode("utf-8")
+                open(p, "wb").write(cur.replace(needle, repl).encode("utf-8"))
             try:
                 _r = run([PY, _GATE])
             finally:
-                open(_sk64, "wb").write(_b64)
+                for p, orig in backups.items():
+                    open(p, "wb").write(orig)
             check("注入[%s] 门禁须报错——证明判据有区分度" % name,
                   _r.returncode != 0 and want in (_r.stdout or ""), tail_line(_r.stdout))
 
@@ -3152,7 +3211,15 @@ def main():
         ("core/01-general-risk-rules.md", "21 个组全覆盖", "22 个组全覆盖",
          "计数口径的组数", "计数口径"),
     ]:
-        _p65 = os.path.join(_mr, _rel)
+        # 入口瘦身后，SKILL.md 项里的数字锚点已搬到 references/full-spec.md：
+        # 锚点在哪就改哪（check.py 读「入口＋完整规范」合并体，改 full-spec.md
+        # 同样能触发数字守卫），否则「锚点丢失，注入无效」。
+        _rel65 = _rel
+        if _rel == "SKILL.md":
+            _entry = open(os.path.join(_mr, "SKILL.md"), encoding="utf-8").read()
+            if _old not in _entry:
+                _rel65 = "references/full-spec.md"
+        _p65 = os.path.join(_mr, _rel65)
         _b65 = None
         try:
             _b65 = open(_p65, "rb").read()
@@ -3509,7 +3576,8 @@ def main():
     # --- 3.71 交互双模式（逐条／一次答完：模式问、默认、三次兜底、切换、提示行、冒号速记）---
     print("\n[3.71] 交互双模式")
     try:
-        _sm = open(os.path.join(os.path.dirname(HERE), "SKILL.md"), encoding="utf-8").read()
+        # 读合并体（入口＋完整规范）：二十六节快审、红字口径等已搬进完整规范。
+        _sm = _read_skill_full(os.path.join(os.path.dirname(HERE), "SKILL.md"))
         _i0 = _sm.find("**1.0.3 开场清单")
         _i1 = _sm.find("**1.0.4 提问总纲")
         _seg = _sm[_i0:_i1] if (_i0 >= 0 and _i1 > _i0) else ""
@@ -3831,6 +3899,9 @@ def main():
         shutil.copytree(os.path.dirname(HERE), _mr73,
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".git"))
         _skp = os.path.join(_mr73, "SKILL.md")
+        # 入口瘦身后「归纳 ≠ 入库」铁律已搬到 references/full-spec.md，锚点在哪改哪。
+        if "归纳 ≠ 入库" not in open(_skp, encoding="utf-8").read():
+            _skp = os.path.join(_mr73, "references", "full-spec.md")
         _skb = open(_skp, "rb").read()
         try:
             _skt = _skb.decode("utf-8")
@@ -4001,9 +4072,16 @@ def main():
             open(_gpv, "wb").write(_pv_b)
 
         # (f) 反向注入 5：完整版删「首轮主动出菜单」规则 → 须报错
+        # 入口瘦身后该串在 SKILL.md 与 references/full-spec.md 各有一份，
+        # 守卫读合并体——两份都改掉才等于「规则真的没了」，只改一份是假红。
+        _gfs = os.path.join(_gskill, "references", "full-spec.md")
+        _gfs_bak = open(_gfs, "rb").read() if os.path.exists(_gfs) else None
         try:
-            _t = _tb.replace("首轮主动出菜单", "首轮被动出菜单", 1)
+            _t = _tb.replace("首轮主动出菜单", "首轮被动出菜单")
             open(_gsk, "wb").write(_t.encode("utf-8"))
+            if _gfs_bak is not None:
+                _ft = _gfs_bak.decode("utf-8").replace("首轮主动出菜单", "首轮被动出菜单")
+                open(_gfs, "wb").write(_ft.encode("utf-8"))
             _r5 = run([PY, _ggate])
             _o5 = (_r5.stdout or "") + (_r5.stderr or "")
             check("注入[完整版删首轮主动出菜单] 门禁须报错（首轮规则守卫有区分度）",
@@ -4011,6 +4089,8 @@ def main():
                   tail_line(_o5))
         finally:
             open(_gsk, "wb").write(_gb)
+            if _gfs_bak is not None:
+                open(_gfs, "wb").write(_gfs_bak)
 
         # (g) 反向注入 6：提示词版删「首轮主动出菜单」规则 → 须报错
         try:
@@ -4104,7 +4184,8 @@ def main():
 
     print("\n[3.77] 快速阅读文档（第二十七节 · 菜单 Y 项）＋ 免责段红加粗")
     try:
-        _skr = open(os.path.join(os.path.dirname(HERE), "SKILL.md"), encoding="utf-8").read()
+        # 读合并体：第二十七节已搬进 references/full-spec.md。
+        _skr = _read_skill_full(os.path.join(os.path.dirname(HERE), "SKILL.md"))
         _qi = _skr.find("## 二十七、快速阅读文档")
         _qseg = _skr[_qi:] if _qi >= 0 else ""
         _qw = ["快速阅读文档", "快速阅读文件", "快速阅读合同", "快速阅读这份文件",
@@ -4278,7 +4359,8 @@ def main():
               all(k in _rules for k in _need),
               "缺：%s" % [k for k in _need if k not in _rules])
 
-        _sk = open(os.path.join(_ROOT4, "SKILL.md"), encoding="utf-8").read()
+        # 读合并体：46 条判据锚点原文已搬进 references/full-spec.md。
+        _sk = _read_skill_full(os.path.join(_ROOT4, "SKILL.md"))
         _an = _anchors(_rules)
         _miss = [a for a in _an if a not in _sk]
         check("判据库：%d 条锚点全部命中 SKILL.md 原文（>0 才算真校验）" % len(_an),
@@ -4614,7 +4696,8 @@ def main():
               "乙方应按约定提供服务。" not in _bad2g,
               "对照组失效（旧判据未复现缺陷）：%r" % (_bad2g,))
 
-        _sk81 = open(os.path.join(os.path.dirname(HERE), "SKILL.md"), encoding="utf-8").read()
+        # 读合并体（入口＋完整规范）：revised 口径已搬到完整规范。
+        _sk81 = _read_skill_full(os.path.join(os.path.dirname(HERE), "SKILL.md"))
         check("SKILL 口径：revised 必须给改后整段＋六道闸已写明",
               "改后整段" in _sk81 and "六道保真审计闸" in _sk81,
               "SKILL 缺口径")
@@ -5024,6 +5107,12 @@ def main():
             d = _tf85.mkdtemp(prefix="menu85_")
             os.makedirs(os.path.join(d, "scripts"), exist_ok=True)
             shutil.copy(os.path.join(_real_root, "SKILL.md"), os.path.join(d, "SKILL.md"))
+            # 入口瘦身后 check_menu_triggers 读「入口＋完整规范」合并体：
+            # 临时根必须带上 full-spec.md，否则守卫看到的是残缺文本 → 对照组误报。
+            _fs85 = os.path.join(_real_root, "references", "full-spec.md")
+            if os.path.exists(_fs85):
+                os.makedirs(os.path.join(d, "references"), exist_ok=True)
+                shutil.copy(_fs85, os.path.join(d, "references", "full-spec.md"))
             shutil.copy(os.path.join(HERE, "update-notice.py"),
                         os.path.join(d, "scripts", "update-notice.py"))
             # _config.py 一并复制：脚本要 import 它，缺了会让**自检跑不起来**，
@@ -5031,10 +5120,17 @@ def main():
             shutil.copy(os.path.join(HERE, "_config.py"),
                         os.path.join(d, "scripts", "_config.py"))
             if bad_skill:
-                p = os.path.join(d, "SKILL.md")
-                txt = open(p, encoding="utf-8").read()
-                txt = bad_skill(txt)
-                open(p, "w", encoding="utf-8").write(txt)
+                # 注入函数作用于「入口＋完整规范」两份：锚点在哪份就改哪份。
+                # 入口瘦身后「不自动更新」「menu 触发词」等口径句已搬进 full-spec.md，
+                # 只改 SKILL.md 的话，守卫读的合并体（入口+full-spec）里那句还在 → 注入无效。
+                for rel in ("SKILL.md", os.path.join("references", "full-spec.md")):
+                    p = os.path.join(d, rel)
+                    if not os.path.exists(p):
+                        continue
+                    txt = open(p, encoding="utf-8").read()
+                    new = bad_skill(txt)
+                    if new != txt:
+                        open(p, "w", encoding="utf-8").write(new)
             if bad_script:
                 p = os.path.join(d, "scripts", "update-notice.py")
                 txt = open(p, encoding="utf-8").read()

@@ -127,7 +127,13 @@ DOC_DIR = "docs"
 DOC_FILES = ("文档合规审查助手_工作流程说明.md",
              "文档合规审查助手_工作流程图.html",
              "文档合规审查助手_工作流程思维导图.html")
-FULL_DIRS = ["assets", "core", "industries", "scripts", SELFTEST_DIR, TPL_DIR, DOC_DIR]
+# v3.54.0 入口瘦身：`references/full-spec.md` 是完整规范的逐字副本，
+# 精简 SKILL.md 里的 190 处口径断言全靠 check.py 读「入口＋完整规范」合并体才能成立。
+# references/ 若不进包，装好的副本会缺完整规范 → 门禁 79 项「查无此文」假红。
+# 同 v3.47.26 的 docs/ 教训：白名单只认这里，放进技能目录不会自己进包。
+# 注意：**必须保持单行**——check.py 的模板库登记守卫用单行正则读本行，
+# 拆行会让 TPL_DIR 匹配不到而假红（v3.54.0 实测踩过）。
+FULL_DIRS = ["assets", "core", "industries", "references", "scripts", SELFTEST_DIR, TPL_DIR, DOC_DIR]
 NONREC_DIRS = {"samples"}   # 只带该目录下的文件，不递归其子目录（子目录为开发侧素材）
 PRIVATE_DIR = "private"
 # private/ 下唯一随包的文件前缀：`_template-*.md` 样板（格式示范，不含企业口径）。

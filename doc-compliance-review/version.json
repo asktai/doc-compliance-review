@@ -3,25 +3,44 @@
   "product": "文档合规审查助手AI合同",
   "skill_id": "doc-compliance-review",
   "latest": {
-    "version": "3.53.0",
+    "version": "3.54.0",
     "date": "2026-12-04",
-    "summary": "修复解析链正文误伤与修订引擎组合字符边界（独立审查遗留 2 条）＋修复冒烟自污染导致的间歇性假红；新增 3.86 冒烟组 12 项，冒烟 537 项",
+    "summary": "入口瘦身提速＋先问后干纪律＋开发侧分档验证",
     "changes": [
-      "**修复解析链正文误伤（独立审查遗留项）**：`legal-parse.py` 的 `_TAIL_NOISE` 里「相关附件／附件名称／表格名称」原为无约束词，会把正文级长句误当页面构件砍掉——「当事人申请行政处罚的，应当提交相关附件。行政机关应当……」的后半句整段丢失。现加**词尾约束**：只认后接冒号（页面标签固定写法）或文件名/链接片段的形态，后接句读标点或文末一律不认。全库 906 条回归零变化",
-      "**修复修订引擎组合字符边界（独立审查遗留项）**：`revision-engine.py` 的 `_rev_find_span` 原按**逐字** NFKC 建索引映射，而 `_rev_norm` 走的是**整串** NFKC——两者在组合字符处不等价（'e'+U+0301：整串 1 字／逐字 2 字），映射整体右移一位、**取到错误 span**（实测新版应取 (11,24)、实得 (10,23)，取回 '。第三条 甲方应当履行义务'）。中文法律文本罕见组合字符，但错 span 的后果是**改错段落**，不能靠「罕见」放过。现改为以整串归一化为准重建映射，映射长度对不齐时**宁可返回不匹配也不返回错 span**",
-      "**修复冒烟自污染导致的间歇性假红（本次实测抓到的真缺陷）**：`smoke-test.py` 有 22 处 `exec_module` 直接执行技能脚本模块——**绕过 `sys.dont_write_bytecode`**，在技能目录写出 `__pycache__`；冒烟中途把技能目录复制成「分发副本」再跑 check.py，副本带着缓存 → 门禁「缓存防护」报 1 个错 → 5 项「完整副本跑 check.py 须 0 错」类断言**间歇性假红**（实测连跑呈绿/红/绿/红交替）。现设 `PYTHONPYCACHEPREFIX` 环境变量（子进程继承）＋ `sys.pycache_prefix` 双保险，字节码一律落临时目录，源目录保持干净",
-      "**新增 3.86 冒烟组 12 项**：覆盖两处修复的正例与反例（正文不被砍／页面构件仍被砍／全库 906 条零变化／组合字符 span 正确／原有归一化能力不退／未命中返回 (-1,-1)）＋闸④「本闸抓不到什么」与闸⑤「口径二抓不到什么」两处边界声明在位",
-      "**冒烟项数 526 → 537**：新增 3.86 组 12 项所致；README／安装使用教程／SKILL 三份文档共 10 处口径同步",
-      "**冒烟稳定性实测**：连跑 5 次（快档 3 次 519 通过+18 跳过／全量 2 次 537 通过）**结果完全一致**，此前「同代码两次跑结果不同」的不稳定项已消除"
+      "SKILL.md 精简入口：262KB→59KB（降77%），完整规范逐字移至 references/full-spec.md，按节取用；门禁读合并体，190处锁原话守卫一条未删",
+      "新增 fast.py 提速编排：prep/finish/law/spec/selftest；finish 默认只判定+出件，机核/核验改为显式 --verify（先问后干）",
+      "推翻「机核（推荐自动跑）」：改为「须先问，不主动跑」——核验属额外验证动作，使用者没要求时 AI 不主动调用",
+      "开发侧分档验证 dev-flow.py：doc/code/core/release 四档，按改动类型选；升版本/重绘头图/签名台账只在 release 档做",
+      "新增行为纪律 §26.0：发包/出包/升包、检验/检查/核对/全量/冒烟/质检，用户没指令时 AI 不主动干，只给建议并询问",
+      "新增 sync-counts.py/build-entry.py：计数器、档位名单、脚本指纹、入口生成一键同步（幂等）"
     ],
     "download_page": "https://github.com/asktai/doc-compliance-review/releases",
     "files": {
-      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.53.0/doc-compliance-review_v3.53.0_20261204.skill",
-      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.53.0/doc-compliance-review_v3.53.0_20261204.zip",
-      "zip_universal": "https://github.com/asktai/doc-compliance-review/releases/download/v3.53.0/doc-compliance-review-universal_v3.53.0_20261204.zip"
+      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.54.0/doc-compliance-review_v3.54.0_20261204.skill",
+      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.54.0/doc-compliance-review_v3.54.0_20261204.zip",
+      "zip_universal": "https://github.com/asktai/doc-compliance-review/releases/download/v3.54.0/doc-compliance-review-universal_v3.54.0_20261204.zip"
     }
   },
   "history": [
+    {
+      "version": "v3.54.0",
+      "date": "2026-12-04",
+      "summary": "入口瘦身提速＋先问后干纪律＋开发侧分档验证",
+      "changes": [
+        "SKILL.md 精简入口：262KB→59KB（降77%），完整规范逐字移至 references/full-spec.md，按节取用；门禁读合并体，190处锁原话守卫一条未删",
+        "新增 fast.py 提速编排：prep/finish/law/spec/selftest；finish 默认只判定+出件，机核/核验改为显式 --verify（先问后干）",
+        "推翻「机核（推荐自动跑）」：改为「须先问，不主动跑」——核验属额外验证动作，使用者没要求时 AI 不主动调用",
+        "开发侧分档验证 dev-flow.py：doc/code/core/release 四档，按改动类型选；升版本/重绘头图/签名台账只在 release 档做",
+        "新增行为纪律 §26.0：发包/出包/升包、检验/检查/核对/全量/冒烟/质检，用户没指令时 AI 不主动干，只给建议并询问",
+        "新增 sync-counts.py/build-entry.py：计数器、档位名单、脚本指纹、入口生成一键同步（幂等）"
+      ],
+      "download_page": "https://github.com/asktai/doc-compliance-review/releases",
+      "files": {
+        "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.54.0/doc-compliance-review_v3.54.0_20261204.skill",
+        "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.54.0/doc-compliance-review_v3.54.0_20261204.zip",
+        "zip_universal": "https://github.com/asktai/doc-compliance-review/releases/download/v3.54.0/doc-compliance-review-universal_v3.54.0_20261204.zip"
+      }
+    },
     {
       "version": "v3.53.0",
       "date": "2026-12-04",
@@ -1714,5 +1733,5 @@
   ],
   "_维护说明": "出包后请同步更新本文件（latest 段与 history）。真源是 SKILL.md 的 version 与 VERSION.md 的沿革；本文件是'对外公布的清单'，须与真源一致，否则使用者会被引向旧版。",
   "schema": 1,
-  "version": "3.53.0"
+  "version": "3.54.0"
 }

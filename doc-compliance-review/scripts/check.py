@@ -194,7 +194,7 @@ def check_assets():
         p = os.path.join(ROOT, fn)
         if not os.path.exists(p):
             continue
-        for m in ASSET_REF_RE.finditer(_read(p)):
+        for m in ASSET_REF_RE.finditer(_read_doc(p, fn)):
             refs.setdefault(m.group(1), []).append(fn)
     missing = [a for a in refs if not os.path.exists(os.path.join(ROOT, a.replace("/", os.sep)))]
     for a in missing:
@@ -954,7 +954,7 @@ def check_update_notice():
         err("缺少 scripts/update-notice.py（法规库 30 天更新提醒）——到期无人吱一声")
         return
     src = _read(sp)
-    sk = _read(os.path.join(ROOT, "SKILL.md"))
+    sk = _read_skill(os.path.join(ROOT, "SKILL.md"))
 
     # ① 脚本必须 E0 离线：提醒动作不得携带任何出网路径
     if not re.search(r"^#[ \t]*net-tier:[ \t]*E0\b", src, re.M):
@@ -1029,7 +1029,7 @@ def check_menu_triggers():
       ③ **乱输入兜底条款在位**：不许猜意图、不许追问、不许联网、不许调引擎——
          这条若被删，乱输入就会触发模型自由发挥（过度思考），正是要防的病。
     """
-    sk = _read(os.path.join(ROOT, "SKILL.md"))
+    sk = _read_skill(os.path.join(ROOT, "SKILL.md"))
 
     # ① 触发词双处齐备
     for w in ("menu", "交互", "interaction"):
@@ -1253,7 +1253,7 @@ def check_disclaimer():
         p = os.path.join(ROOT, rel)
         if not os.path.exists(p):
             bad.append(rel + "(缺失)")
-        elif _norm(DISC_VERBATIM) not in _norm(_read(p)):
+        elif _norm(DISC_VERBATIM) not in _norm(_read_doc(p, rel)):
             bad.append(rel)
     if bad:
         err("免责声明未含逐字全文：%s" % "、".join(bad))
@@ -1267,7 +1267,7 @@ def check_disclaimer():
             err("%s 免责声明缺关键句: %s" % (rel, "／".join(lack)))
     if not bad:
         info("免责声明: %d 处入口文档含逐字全文，生成端与摘要处关键句齐全" % len(DISC_FULL_DOCS))
-    sk = _read(os.path.join(ROOT, "SKILL.md"))
+    sk = _read_skill(os.path.join(ROOT, "SKILL.md"))
     if "步骤 0.0 免责声明" not in sk:
         err("SKILL.md 启动流程缺「步骤 0.0 免责声明」（同一对话内首次使用先输出）")
     # v3.47.17：对话输出整段红＋粗（使用者截图：淡成灰字等于没说）
@@ -1287,7 +1287,7 @@ def check_disclaimer():
     for fn in ("SKILL.md", "文档合规审查助手AI合同提示词版.md", "README.md",
                "安装使用教程.md", "core/02-legal-verification-checklist.md"):
         p = os.path.join(ROOT, fn)
-        if os.path.exists(p) and "同一对话内只输出一次" in _read(p):
+        if os.path.exists(p) and "同一对话内只输出一次" in _read_doc(p, fn):
             err("%s 留着旧口径「同一对话内只输出一次」——v3.47.25 起为首次＋收尾各一次。" % fn)
 
 
@@ -1351,7 +1351,7 @@ def check_batch_guidance():
         if not os.path.exists(p):
             bad.append(rel + "(缺失)")
             continue
-        t = _read(p)
+        t = _read_doc(p, rel)
         lack = [k for k in BATCH_KEYS if k not in t]
         if lack:
             bad.append("%s(缺:%s)" % (rel, "／".join(lack)))
@@ -1477,7 +1477,7 @@ def check_reviewer_three_asks():
         return
     fb = m.group(1)
 
-    sk = _read(os.path.join(base, "SKILL.md"))
+    sk = _read_skill(os.path.join(base, "SKILL.md"))
     if "三次追问与兜底" not in sk:
         err("SKILL.md 缺「三次追问与兜底」口径段——审查人会退回「问一次、不填就报错」。")
     if fb not in sk:
@@ -1493,7 +1493,7 @@ def check_reviewer_three_asks():
         p = os.path.join(base, fn)
         if not os.path.exists(p):
             continue
-        t = _read(p)
+        t = _read_doc(p, fn)
         for pat in _old_fb_pats:
             if pat in t:
                 err("%s 留着旧兜底署名「文档合规审查助手AI」——v3.47.25 起兜底署名为 LAWYER（与快审固定署名统一）。" % fn)
@@ -1503,7 +1503,7 @@ def check_reviewer_three_asks():
         p = os.path.join(base, fn)
         if not os.path.exists(p):
             continue
-        for i, ln in enumerate(_read(p).splitlines(), 1):
+        for i, ln in enumerate(_read_doc(p, fn).splitlines(), 1):
             if "不填不产出" in ln and "已废止" not in ln:
                 err("%s:%d 留着「不填不产出」旧口径——现为三次追问后兜底署名，不阻断出件。" % (fn, i))
             if "审查人必填" in ln:
@@ -1515,7 +1515,7 @@ def check_reviewer_three_asks():
         p = os.path.join(base, fn)
         if not os.path.exists(p):
             continue
-        for i, ln in enumerate(_read(p).splitlines(), 1):
+        for i, ln in enumerate(_read_doc(p, fn).splitlines(), 1):
             for mm in pat.finditer(ln):
                 who = mm.group(1)
                 if who in (fb, "冒烟测试"):
@@ -1549,7 +1549,7 @@ def check_brief_card():
     sk = os.path.join(base, "SKILL.md")
     if not os.path.exists(sk):
         return
-    src = _read(sk)
+    src = _read_skill(sk)
 
     # ① 节标题必须在（带冒号＋首句，与导航行「**1.0.1 涉密门**」区分开——
     #    导航行也含这三串前缀，按前缀找会永远"顺序正确"，那这条守卫就白设了）
@@ -1668,7 +1668,7 @@ def check_brief_summary_gate():
     sk = os.path.join(base, "SKILL.md")
     if not os.path.exists(sk):
         return
-    src = _read(sk)
+    src = _read_skill(sk)
 
     # ① 卡面第八节必须真在表格里——不在表里，摘要就只是条写作要求，拒绝时无处可落
     if "| 八、摘要 |" not in src:
@@ -1739,7 +1739,7 @@ def check_interaction_mode():
     if not os.path.exists(sk):
         err("缺 SKILL.md——交互模式口径失去载体")
         return
-    src = _read(sk)
+    src = _read_skill(sk)
     i0 = src.find("**1.0.3 开场清单")
     i1 = src.find("**1.0.4 提问总纲")
     seg = src[i0:i1] if (i0 >= 0 and i1 > i0) else ""
@@ -1794,7 +1794,7 @@ def check_revision_baseline():
     if not os.path.exists(sk):
         err("缺 SKILL.md——修订基线口径失去载体")
         return
-    src = _read(sk)
+    src = _read_skill(sk)
     i0 = src.find("**1.0.3 开场清单")
     i1 = src.find("**1.0.4 提问总纲")
     seg = src[i0:i1] if (i0 >= 0 and i1 > i0) else ""
@@ -1844,7 +1844,7 @@ def check_notice_red():
     if not os.path.exists(sk):
         err("缺 SKILL.md——红字口径失去载体")
         return
-    src = _read(sk)
+    src = _read_skill(sk)
     for token, why in [
         ("非正文提示性文字一律红字", "红字口径标题没了——提示段会退回黑色正文"),
         ("起草说明与免责", "截图那段落点没了——AI 现场写的提示段不会被识别"),
@@ -1896,7 +1896,7 @@ def check_revision_engine():
     eng = _read(eng_p)
     di = _read(os.path.join(ROOT, "scripts", "doc-ir.py"))
     mk = _read(os.path.join(ROOT, "scripts", "make-docx.py"))
-    sk = _read(os.path.join(ROOT, "SKILL.md"))
+    sk = _read_skill(os.path.join(ROOT, "SKILL.md"))
     if not eng:
         err("缺 scripts/revision-engine.py——保真修订机制失去单一真源")
         return
@@ -1966,7 +1966,7 @@ def check_quick_review():
 
     反向注入留给冒烟：删掉 X 项、删掉「仅私有库」，门禁必须红（见 smoke-test ㉜㉝）。
     """
-    sk = _read(os.path.join(ROOT, "SKILL.md"))
+    sk = _read_skill(os.path.join(ROOT, "SKILL.md"))
     i = sk.find("## 二十六、快速审查合同")
     j = sk.find("## 二十七、快速阅读文档")
     if i < 0 or j < i:
@@ -2020,7 +2020,7 @@ def check_placeholder_blue():
     查四件事：① SKILL 口径 token 齐；② make-docx 有实现、挂在保存前、**排在红字之后**；
     ③ mark_placeholder_md 在（MD 兜底）；④ format-engine 有 `.ph` 类（HTML 补色）。
     """
-    sk = _read(os.path.join(ROOT, "SKILL.md"))
+    sk = _read_skill(os.path.join(ROOT, "SKILL.md"))
     mkp = os.path.join(ROOT, "scripts", "make-docx.py")
     fep = os.path.join(ROOT, "scripts", "format-engine.py")
     if not os.path.exists(mkp):
@@ -2071,7 +2071,7 @@ def check_quick_read():
 
     反向注入留给冒烟：删掉菜单 Y 项、删掉「只读不审」，门禁必须红。
     """
-    sk = _read(os.path.join(ROOT, "SKILL.md"))
+    sk = _read_skill(os.path.join(ROOT, "SKILL.md"))
     i = sk.find("## 二十七、快速阅读文档")
     if i < 0:
         err("SKILL.md 缺第二十七节「快速阅读文档」——菜单有 Y 项、正文却没有规则，"
@@ -2127,7 +2127,7 @@ def check_output_format_default():
     skill = os.path.join(base, "SKILL.md")
     if not os.path.exists(skill):
         return
-    src = _read(skill)
+    src = _read_skill(skill)
     marker = "默认只出 WORD"
     if marker not in src:
         err("SKILL.md 缺「%s，不主动加 PDF」口径——删了口径，模型下次仍会顺手把 docx 与 pdf 一起出，"
@@ -2138,7 +2138,7 @@ def check_output_format_default():
         p = os.path.join(base, fn)
         if not os.path.exists(p):
             continue
-        for i, ln in enumerate(_read(p).splitlines(), 1):
+        for i, ln in enumerate(_read_doc(p, fn).splitlines(), 1):
             if "--formats docx,pdf" in ln:
                 _bad.append("%s:%d" % (fn, i))
     if _bad:
@@ -2333,7 +2333,7 @@ def check_smoke_count():
         p = os.path.join(ROOT, rel)
         if not os.path.exists(p):
             continue
-        for ln, line in enumerate(_read(p).splitlines(), 1):
+        for ln, line in enumerate(_read_doc(p, rel).splitlines(), 1):
             if not any(k in line for k in kw):
                 continue
             if any(k in line for k in other_scripts):
@@ -2372,8 +2372,12 @@ def check_doc_number_caliber():
     只扫明确写「N 种格式 / N 格式 / N 项功能 / N 个行业库」这类总量表述，
     `VERSION.md` 为沿革表（旧数字属历史记录）跳过。
     """
+    # 2026-12-04 入口瘦身：原 SKILL.md 里的一部分数字口径（规则条数等）已搬进
+    # references/full-spec.md，故数字守卫的扫描面要含它，否则这些数字无人看守、
+    # 注入测试也会「锚点丢失」。只在本函数加——其它守卫仍按各自口径扫，不扩大面。
     DOCS = ("SKILL.md", "README.md", "安装使用教程.md",
-            "文档合规审查助手AI合同提示词版.md")
+            "文档合规审查助手AI合同提示词版.md",
+            "references/full-spec.md")
 
     # ---- 真源 1：格式数 ----
     # v3.31.0 引擎拆分后，**格式家族清单的声明仍在 make-docx.py 的 --formats 帮助串**
@@ -2388,7 +2392,7 @@ def check_doc_number_caliber():
             real_fmt = len([x for x in m.group(1).split(",") if x])
     # ---- 真源 2：菜单项数（步骤 0.5 向导入口后的代码块，数「N. 」行；标题改名也不致失明）----
     real_menu = None
-    sk = _read(os.path.join(ROOT, "SKILL.md")) if os.path.exists(os.path.join(ROOT, "SKILL.md")) else ""
+    sk = _read_skill(os.path.join(ROOT, "SKILL.md")) if os.path.exists(os.path.join(ROOT, "SKILL.md")) else ""
     m = re.search(r"步骤 0\.5 向导入口.*?```\n(.*?)```", sk, re.S)
     if m:
         real_menu = len(re.findall(r"^\s*\d+\.\s", m.group(1), re.M))
@@ -2662,7 +2666,7 @@ def _check_doc_consistency():
 
     def lines(rel):
         p = os.path.join(ROOT, rel)
-        return [(i + 1, l) for i, l in enumerate(_read(p).split("\n"))] if os.path.exists(p) else []
+        return [(i + 1, l) for i, l in enumerate(_read_doc(p, rel).split("\n"))] if os.path.exists(p) else []
 
     # ---- 禁止陈旧/错误表述注册表（命中即错；改模型时同步更新此表）----
     # 每条：(名称, 正则)。正则只抓「现行模型下绝不该出现」的写法。
@@ -2725,7 +2729,7 @@ def _check_doc_consistency():
     #     · `description`      长文，判触发用（须含触发词与尺度口径）
     #     · `description_zh`   简短中文介绍，≤200 字（超了就是把触发长文抄了第二遍）
     #     · `description_en`   对应英文，≤700 字符
-    sk = _read(os.path.join(ROOT, "SKILL.md"))
+    sk = _read_skill(os.path.join(ROOT, "SKILL.md"))
     fm = re.search(r"^---\n(.*?)\n---", sk, re.S)
     if not fm:
         err("SKILL.md 找不到 frontmatter 段，无法核对 description 尺度表述")
@@ -2875,7 +2879,7 @@ def _check_pseudo_controls():
         p = os.path.join(ROOT, rel)
         if not os.path.exists(p):
             continue
-        for i, line in enumerate(_read(p).split("\n"), 1):
+        for i, line in enumerate(_read_doc(p, rel).split("\n"), 1):
             if "禁用" in line or "不得用" in line:
                 continue
             hit = "".join(c for c in PSEUDO if c in line)
@@ -2884,7 +2888,7 @@ def _check_pseudo_controls():
     if bad:
         err("纯文本清单用了伪控件符号（看着能点、点不了），改用「编号 名称 ｜ 编号 名称」：%s"
             % "；".join(bad[:6]))
-    if "交互失败降级" not in _read(os.path.join(ROOT, "SKILL.md")):
+    if "交互失败降级" not in _read_skill(os.path.join(ROOT, "SKILL.md")):
         err("SKILL.md 缺「交互失败降级·逐条提问」条款——用户回报「选不中」时无路可走")
     else:
         info("交互：清单一律无伪控件符号；整块选不中时有逐条降级条款")
@@ -2914,7 +2918,7 @@ def check_naming_fields():
     skill = os.path.join(ROOT, "SKILL.md")
     if not os.path.exists(skill):
         return
-    m = re.search(r"^---\n(.*?)\n---", _read(skill), re.S)
+    m = re.search(r"^---\n(.*?)\n---", _read_skill(skill), re.S)
     if not m:
         err("SKILL.md 找不到 frontmatter 段，命名守卫无法执行")
         return
@@ -2981,7 +2985,7 @@ def check_package_fields():
     if not keys:
         warn("pack.py 里未定位到 _fm_field 调用，出包字段校验未执行（改过 pack.py 请复核本守卫）")
         return
-    fm = re.search(r"^---\n(.*?)\n---", _read(skill), re.S)
+    fm = re.search(r"^---\n(.*?)\n---", _read_skill(skill), re.S)
     fmtext = fm.group(1) if fm else ""
     missing = []
     for k in keys:
@@ -3092,7 +3096,7 @@ def _check_questionnaire_libraries():
     判据数据驱动：行业名从 industries/*-meta.md 的 industry 字段读，不硬编码名单，
     新增行业库却忘了改清单，这里当场报出来。
     """
-    sk = _read(os.path.join(ROOT, "SKILL.md"))
+    sk = _read_skill(os.path.join(ROOT, "SKILL.md"))
     m = re.search(r"(?m)^\s*4\.\s+加载库", sk)
     if not m:
         err("开场清单里找不到「4. 加载库」一题——加载库是必答项，不得删除")
@@ -3372,7 +3376,7 @@ def combo_check(risk, basis, concession, boundary="", user_quote=""):
 
 def check_dual_axis():
     """双维度分级口径守卫：三色原样、让步独立、红线⊂不可让、签否只看红线。"""
-    sk = _read(os.path.join(ROOT, "SKILL.md"))
+    sk = _read_skill(os.path.join(ROOT, "SKILL.md"))
     # ① 正向：第四节标题与 4.1–4.7 齐备
     if "## 四、双维度分级" not in sk:
         err("SKILL.md 第四节不是双维度分级——三色风险轴与让步轴须分开")
@@ -3507,7 +3511,7 @@ def check_decision_rules():
               "signoff", "baseline_tables", "report_trace"):
         if k not in rules:
             err("判据库缺字段 `%s`——结构不完整，判定会漏轴" % k)
-    sk = _read(os.path.join(ROOT, "SKILL.md"))
+    sk = _read_skill(os.path.join(ROOT, "SKILL.md"))
 
     # ① 锚点：每条判据都要在正文有出处（含报告留痕节）
     anchors = _collect_anchors(rules)
@@ -3565,7 +3569,7 @@ def check_decision_rules():
     for p in (PROFILE_TPL, PROFILE_LIVE):
         if not os.path.exists(p):
             continue
-        t = _read(p)
+        t = _read_doc(p, k)
         head = t.split("\n---", 1)[0]
         for f in PROFILE_FORBIDDEN_FIELDS:
             if re.search(r"(?m)^\s*%s\s*:" % re.escape(f), head):
@@ -3632,7 +3636,7 @@ def check_version_consistency():
     skill = os.path.join(ROOT, "SKILL.md")
     if not os.path.exists(skill):
         return
-    t = _read(skill)
+    t = _read_skill(skill)
     m = re.search(r"(?m)^version:\s*([\d.]+)\s*$", t)
     if not m:
         err("SKILL.md frontmatter 缺 version 字段")
@@ -3646,7 +3650,7 @@ def check_version_consistency():
     # 各文档里应出现该版本串
     for rel in ("README.md", "SECURITY.md", "文档合规审查助手AI合同提示词版.md", "安装使用教程.md"):
         p = os.path.join(ROOT, rel)
-        if os.path.exists(p) and v not in _read(p):
+        if os.path.exists(p) and v not in _read_doc(p, rel):
             bad.append(rel)
     # 随包说明书 docs/（流程说明三件）：版本标注必须跟上 SKILL。
     # 为什么单列：这三份长期在包外维护，实测落后过十余版（v3.47.25 那轮修的时候还停在
@@ -3668,7 +3672,7 @@ def check_version_consistency():
         p = os.path.join(ROOT, rel)
         if not os.path.exists(p):
             continue
-        hits = set(re.findall(r"(\d+)\s*个脚本", _read(p)))
+        hits = set(re.findall(r"(\d+)\s*个脚本", _read_doc(p, rel)))
         # 允许文档同时写「21 个脚本」与「处理文档的 20 个脚本」——后者是上一句的细分，
         # 不是口径冲突；只要「21」这个全量数在，就不算漂。
         if hits and str(n_py) not in hits:
@@ -3732,7 +3736,7 @@ def check_net_tier_consistency():
         p = os.path.join(ROOT, rel)
         if not os.path.exists(p):
             continue
-        t = _read(p)
+        t = _read_doc(p, rel)
         # 旧两档口径：只说「仅检查更新会联网」且整篇未提 E2（四档）→ 必然漏了失效巡检
         if re.search(r"仅[「\"']?检查更新[」\"']?(这一个动作)?会联网", t) and "E2" not in t:
             stale.append("%s 仍是两档旧口径（只提检查更新会联网，未提 E2 失效巡检）" % rel)
@@ -3770,7 +3774,7 @@ def check_engine_implementations():
         in_engine_tbl = False          # 只盯「对应实现」表头之下的引擎表行——
                                        # README 还有守卫工具表等「| N |」编号表，
                                        # 其说明列也会提到 `private/` 等目录，非实现落点，不可误扫
-        for ln in _read(p).splitlines():
+        for ln in _read_doc(p, rel).splitlines():
             if "对应实现" in ln and ln.lstrip().startswith("|"):
                 in_engine_tbl = True
                 continue
@@ -3829,7 +3833,10 @@ def _check_menu_entries():
     p = os.path.join(ROOT, "SKILL.md")
     if not os.path.exists(p):
         return
-    src = _read(p)
+    p = os.path.join(ROOT, "SKILL.md")
+    if not os.path.exists(p):
+        return
+    src = _read_skill(p)
     m = re.search(r"【Q1 · 本技能功能 · 请单选[^\n]*\n(.*?)\n```", src, re.S)
     if not m:
         err("SKILL.md 找不到 0.5 的菜单块（【Q1 · 本技能功能 · 请单选）——"
@@ -3972,7 +3979,8 @@ def check_gb9704_report():
     """
     bad = 0
     p = os.path.join(ROOT, "SKILL.md")
-    src = _read(p)
+    p = os.path.join(ROOT, "SKILL.md")
+    src = _read_skill(p)
     if "--report" not in src:
         err("SKILL.md 未写公文体检报告的出件用法（--report）——做了没写，等于没做")
         bad += 1
@@ -4034,7 +4042,8 @@ def check_compliance_scope():
     """
     bad = 0
     p = os.path.join(ROOT, "SKILL.md")
-    src = _read(p)
+    p = os.path.join(ROOT, "SKILL.md")
+    src = _read_skill(p)
     if "## 二十四、合规咨询" not in src:
         err("SKILL.md 缺第二十四节「合规咨询」——功能做了没写进说明书，等于没做")
         bad += 1
@@ -4082,7 +4091,18 @@ def _check_engine_count():
         p = os.path.join(ROOT, rel)
         if not os.path.exists(p):
             continue
-        src = _read(p)
+        # 引擎表是「有多少行＝多少个引擎」的**计数型**判据，
+        # 合并体（入口＋完整规范）里入口与完整规范各有一份同样的表 → 计数翻倍、
+        # 编号出现 1..20 两遍 → 假红。计数型判据的正确读法是「唯一权威的那份表」。
+        # 权威份是 **references/full-spec.md**（2026-12-04 提速改造：入口已瘦身，
+        # 引擎表只在完整规范里存一份；README.md 那份另算，两者数量须一致）。
+        if rel == "SKILL.md":
+            p = os.path.join(ROOT, "references", "full-spec.md")
+            if not os.path.exists(p):
+                continue
+            src = _read(p)
+        else:
+            src = _read(p)
         nums, in_tbl = [], False
         for ln in src.splitlines():
             # 表头识别要兼容两种写法：README 写「对应实现」，SKILL 写「实现」。
@@ -4452,7 +4472,7 @@ def _check_capability_count():
         p = os.path.join(ROOT, rel)
         if not os.path.exists(p):
             continue
-        s = _read(p)
+        s = _read_doc(p, rel)
         for mm in re.finditer(r"([一二三四五六七八九十百]+|\d+)\s*(?:项|个)\s*能力", s):
             val = _cn2int(mm.group(1))
             if val is not None and val != rows:
@@ -4538,7 +4558,7 @@ def check_manifest_version():
     man = os.path.join(ROOT, "version.json")
     if not (os.path.exists(skill) and os.path.exists(man)):
         return
-    m = re.search(r"(?m)^version:\s*([\d.]+)\s*$", _read(skill))
+    m = re.search(r"(?m)^version:\s*([\d.]+)\s*$", _read_skill(skill))
     if not m:
         return
     truth = m.group(1)
@@ -4677,8 +4697,8 @@ def check_update_source():
         p = os.path.join(ROOT, d)
         if not os.path.exists(p):
             continue
-        for m in off_pat.finditer(_read(p)):
-            line_no = _read(p)[:m.start()].count("\n") + 1
+        for m in off_pat.finditer(_read_doc(p, d)):
+            line_no = _read_doc(p, d)[:m.start()].count("\n") + 1
             hits.append("%s:%d" % (d, line_no))
     if murl:
         # ① 两址缺一不成
@@ -5368,7 +5388,7 @@ def check_skill_ext_lowercase():
     for p in _walk(HERE, exts=(".py", ".ps1")):
         if os.path.basename(p) in allow_scripts:
             continue
-        for ln, line in enumerate(_read(p).splitlines(), 1):
+        for ln, line in enumerate(_read_doc(p, rel).splitlines(), 1):
             if ".Skill" in line:
                 bad.append("%s:%d" % (os.path.relpath(p, ROOT), ln))
     if bad:
@@ -5714,7 +5734,7 @@ def check_legal_db():
         err("法条核验库有问题 %d 处：%s" % (len(bad), "；".join(bad[:5])))
         return
     # 文档口径
-    sm = re.search(r"现收录\s*(\d+)\s*部法、(\d+)\s*条", _read(os.path.join(ROOT, "SKILL.md")))
+    sm = re.search(r"现收录\s*(\d+)\s*部法、(\d+)\s*条", _read_skill(os.path.join(ROOT, "SKILL.md")))
     if sm:
         dl, dn = int(sm.group(1)), int(sm.group(2))
         if dl != len(laws) or dn != total:
@@ -5970,6 +5990,56 @@ def _read(p):
         return f.read()
 
 
+def _read_skill(path):
+    """读 SKILL.md，但**按「入口 + 完整规范」合并体**返回。
+
+    为什么（2026-12-04 提速改造立）
+    ----------------------------------------------------------------------------
+    SKILL.md 已从 269 KB 的单体拆成「精简入口 + references/full-spec.md」。
+    技能端只读入口（省 token），完整规范留在 references 里按节取用。
+
+    但**门禁不能因此少守**。全部 190 处 SKILL 断言锁的是完整规范的正文原话
+    （如「模式 1 · 逐条询问（默认）」「题号 k ＝ Qn+k」「步骤 0.4 法规库更新提醒」），
+    这些原话随正文一起搬进了 full-spec.md。入口里当然不重复它们——
+    重复一份就等于没拆（入口又会变胖），且两处失同步反而更糟。
+
+    故这里把两者**合并成一份**再交给断言：
+      · 断言看到的内容与拆分前**逐字相同**（full-spec.md 是正文的逐字副本）；
+      · 190 处守卫**一条不改、一条不删**，判定结果与拆分前完全一致；
+      · 入口自己引入的新增口径（若有）也一并参与断言，不会漏检。
+
+    合并顺序刻意是「入口在前、完整规范在后」：入口是使用者与模型的主路径，
+    排在前面时 `src.find(...)` 取到的是入口侧的位置；而正文逐字未改，
+    完整规范里的位置与拆分前完全一致，**区间类断言（1.0.3～1.0.4 的 find 切片）
+    在两段中都取到等价区间**。
+
+    若 references/full-spec.md 不存在（未拆分的旧形态），退化为只读 SKILL.md，
+    保证本函数对两种形态都成立。
+    """
+    entry = _read(path)
+    spec = _read(os.path.join(os.path.dirname(path), "references", "full-spec.md"))
+    if not spec:
+        return entry
+    return entry + "\n\n" + spec
+
+
+def _read_doc(p, rel=None):
+    """读文档；**若该文档是 SKILL.md，则读「入口 + 完整规范」合并体**。
+
+    为什么要单独一层：门禁里大量断言是「扫一批文档找某个口径句」，
+    其中 SKILL.md 的正文已搬进 references/full-spec.md。
+    若这些断言只读入口，那些口径句会「查无此文」→ 误报删除；
+    若只读完整规范，入口新增的口径又漏检。故按文档身份分流：
+      · SKILL.md → 合并体（入口在前、完整规范在后）
+      · 其它文档 → 原样读
+    """
+    if rel and os.path.basename(rel) == "SKILL.md":
+        return _read_skill(p)
+    if not rel and os.path.basename(p) == "SKILL.md":
+        return _read_skill(p)
+    return _read(p)
+
+
 def _walk(base, exts):
     for r, d, fs in os.walk(base):
         d[:] = [x for x in d if x != "__pycache__"]
@@ -5989,7 +6059,7 @@ def check_type_numbering():
     任何一处漂移（改名单没改号、互换两行只改一行）即红。
     """
     md = _read(os.path.join(ROOT, "scripts", "make-docx.py"))
-    sk = _read(os.path.join(ROOT, "SKILL.md"))
+    sk = _read_skill(os.path.join(ROOT, "SKILL.md"))
     if not md or not sk:
         return
 
@@ -6040,7 +6110,7 @@ def check_rules_mine_gate():
     删一道判断、把默认改成自动入库、或让 preview 直接写库，都不会报错，
     但红线已经破了。守卫从两侧咬合：SKILL 侧的口径 + 脚本侧的实现判据。
     """
-    sk = _read(os.path.join(ROOT, "SKILL.md"))
+    sk = _read_skill(os.path.join(ROOT, "SKILL.md"))
     py = _read(os.path.join(ROOT, "scripts", "rules-mine.py"))
     if not sk or not py:
         err("口径入库守卫：SKILL.md 或 rules-mine.py 缺失——归纳建议入库链路不完整")
@@ -6120,7 +6190,7 @@ def check_roster():
 
     # ② 引擎号合法性：第一区表格里标的引擎号须落在 1..20（按引擎表行数取真值）
     eng_n = 0
-    sk = _read(os.path.join(ROOT, "SKILL.md"))
+    sk = _read_skill(os.path.join(ROOT, "SKILL.md"))
     in_tbl = False
     for ln in sk.splitlines():
         if ln.lstrip().startswith("|") and re.search(r"\|\s*#\s*\|.*引擎.*\|", ln):
