@@ -4833,6 +4833,262 @@ def main():
     except Exception as e:                                     # noqa: BLE001
         check("现行有效法律目录清单自检", False, repr(e))
 
+    # --- 3.84 法规库 30 天更新提醒（只提醒，不自动更新）---
+    print("\n[3.84] 法规库更新提醒（30 天一轮 · 每天最多 3 次 · 只提醒不自动更新）")
+    try:
+        import datetime as _dt84
+        import tempfile as _tf84
+        _up84 = os.path.join(HERE, "update-notice.py")
+        check("更新提醒脚本在位（30 天提醒的载体）",
+              os.path.exists(_up84), "缺 scripts/update-notice.py")
+        if not os.path.exists(_up84):
+            raise RuntimeError("脚本不在，后面的用例无从谈起")
+
+        # 离线自检（判据本身能跑，不是摆设）
+        _r84 = run([PY, _up84, "--self-test"])
+        check("更新提醒脚本离线自检全过",
+              _r84.returncode == 0 and "自检通过" in (_r84.stdout or ""),
+              head_lines(_r84.stdout))
+
+        # E0 离线：打开技能这个动作不得悄悄发出请求
+        _src84 = open(_up84, encoding="utf-8").read()
+        check("更新提醒脚本须 E0 离线（判定只需本机日期与状态）",
+              re.search(r"^#[ \t]*net-tier:[ \t]*E0\b", _src84, re.M) is not None
+              and re.search(r"import\s+(requests|urllib|socket|http)\b", _src84) is None,
+              "档位标注或联网路径异常")
+
+        _sd84 = _tf84.mkdtemp(prefix="un84_")
+        _sp84 = os.path.join(_sd84, "state.json")
+
+        def _w84(st):
+            json.dump(st, open(_sp84, "w", encoding="utf-8"), ensure_ascii=False)
+
+        def _r84st():
+            return json.loads(open(_sp84, encoding="utf-8").read())
+
+        def _due84():
+            """把状态拨成「已到期、今日计数 0」——每次测新分支前都拨一次。"""
+            st = _r84st()
+            st["due_date"] = "2020-01-01"
+            st["notice_date"] = "2000-01-01"
+            st["notice_count"] = 0
+            st["snooze_until"] = None
+            _w84(st)
+
+        # ① 首启：写下首启日作为 30 天基准，且**不提醒**（30 天没到就闭嘴）
+        _r = run([PY, _up84, "--state-path", _sp84])
+        check("首启不提醒（30 天没到，闭嘴）",
+              _r.returncode == 0 and "REMIND=0" in (_r.stdout or ""),
+              tail_line(_r.stdout))
+        _st = _r84st()
+        check("首启须写下首启日作为 30 天基准", bool(_st.get("install_date")), "缺 install_date")
+
+        # ② 到期：提醒，且三个选项齐整、须写明「不会自动更新」
+        _due84()
+        _r = run([PY, _up84, "--state-path", _sp84])
+        _o84 = _r.stdout or ""
+        check("到期须提醒，且三个选项齐整",
+              "REMIND=1" in _o84
+              and "好的，马上更新" in _o84 and "暂停，稍后更新" in _o84 and "知道了，但不更新" in _o84,
+              tail_line(_o84))
+        check("提醒卡须写明「不会自动更新」（提醒≠自动改库）",
+              "不会自动更新" in _o84, tail_line(_o84))
+
+        # ③ 每天最多 3 次：连跑 4 次，恰好提醒 3 次
+        _due84()
+        _cnt84 = 0
+        for _i in range(4):
+            _rr = run([PY, _up84, "--state-path", _sp84])
+            if "REMIND=1" in (_rr.stdout or ""):
+                _cnt84 += 1
+        check("每天最多提醒 3 次（第 4 次必须静默）", _cnt84 == 3, "实测提醒 %d 次" % _cnt84)
+
+        # ④ 选项 2「暂停，稍后更新」→ 当天不再提醒
+        _due84()
+        run([PY, _up84, "--state-path", _sp84, "--choose", "2"])
+        _r = run([PY, _up84, "--state-path", _sp84])
+        check("选项 2（暂停，稍后更新）→ 当天不再提醒",
+              "REMIND=0" in (_r.stdout or ""), tail_line(_r.stdout))
+
+        # ⑤ 选项 3「知道了，但不更新」→ 本轮周期内不再提醒，到期日顺延 30 天
+        _due84()
+        run([PY, _up84, "--state-path", _sp84, "--choose", "3"])
+        _st3 = _r84st()
+        check("选项 3（知道了，但不更新）→ 到期日顺延 30 天",
+              _st3.get("due_date") == "2020-01-31", "实得 %r" % _st3.get("due_date"))
+        _r = run([PY, _up84, "--state-path", _sp84])
+        check("选项 3 → 本轮周期内不再提醒",
+              "REMIND=0" in (_r.stdout or ""), tail_line(_r.stdout))
+
+        # ⑥ 选项 1「好的，马上更新」→ 提示换库后重置计时
+        _due84()
+        _r = run([PY, _up84, "--state-path", _sp84, "--choose", "1"])
+        check("选项 1（好的，马上更新）→ 提示换库后跑 --mark-updated",
+              "--mark-updated" in (_r.stdout or ""), tail_line(_r.stdout))
+
+        # ⑦ 换库后：到期日重置为「今天 + 30 天」
+        run([PY, _up84, "--state-path", _sp84, "--mark-updated"])
+        _exp84 = (_dt84.date.today() + _dt84.timedelta(days=30)).isoformat()
+        check("换库后到期日重置为「今天 + 30 天」",
+              _r84st().get("due_date") == _exp84,
+              "实得 %r，期望 %r" % (_r84st().get("due_date"), _exp84))
+
+        # ⑧ **默认路径分支**（不传 --state-path）：实测首跑才暴露过元组解包漏掉，
+        #    冒烟此前一律传参、这条分支零覆盖——「只测了带参路径」不等于「测过」。
+        #    用 DOC_REVIEW_BASE 把工作根目录指到临时目录，避免污染真实工作区。
+        _env84 = dict(os.environ)
+        _env84["DOC_REVIEW_BASE"] = _sd84
+        try:
+            _rp = subprocess.run([PY, _up84], capture_output=True, text=True,
+                                 encoding="utf-8", errors="replace",
+                                 env=_env84, timeout=120)
+            _dp = os.path.join(_sd84, ".legal-update-state.json")
+            check("默认路径分支可跑通（不传 --state-path，靠工作根目录定位状态文件）",
+                  _rp.returncode == 0 and "REMIND=" in (_rp.stdout or "")
+                  and os.path.exists(_dp),
+                  "退出 %s；%s" % (_rp.returncode, tail_line((_rp.stdout or "") + (_rp.stderr or ""))))
+        except Exception as e:                                 # noqa: BLE001
+            check("默认路径分支可跑通", False, repr(e))
+
+        shutil.rmtree(_sd84, ignore_errors=True)
+    except Exception as e:                                     # noqa: BLE001
+        check("法规库更新提醒自检", False, repr(e))
+
+    # --- 3.85 菜单触发词与乱输入兜底（文档层契约 · 含反向注入）---
+    print("\n[3.85] 菜单触发词与乱输入兜底（打开技能只显示菜单）")
+    try:
+        import importlib.util as _ilu85
+        import tempfile as _tf85
+
+        _g85 = open(os.path.join(HERE, "check.py"), encoding="utf-8").read()
+        check("门禁接线：菜单触发词与更新提醒两道闸已挂在 check.py 上",
+              "check_menu_triggers" in _g85 and "check_menu_triggers()" in _g85
+              and "check_update_notice" in _g85 and "check_update_notice()" in _g85,
+              "门禁未接线")
+
+        _sp85 = _ilu85.spec_from_file_location("_ck85", os.path.join(HERE, "check.py"))
+        _ck85 = _ilu85.module_from_spec(_sp85)
+        sys.modules["_ck85"] = _ck85
+        _sp85.loader.exec_module(_ck85)
+
+        def _gate85(root_dir, fn_name):
+            """在给定根目录上跑某道门禁，返回错误列表。
+
+            **注入的桩必须落在门禁真正会读的位置上**（3.83 踩过这个坑）：
+            门禁读 `ROOT/SKILL.md` 与 `HERE/update-notice.py`，
+            所以临时目录里要摆成同样的形状，再把 ROOT／HERE 指过去。
+            """
+            errs = []
+            orig_err = _ck85.err
+            _ck85.err = lambda m: errs.append(m)
+            old_root, old_here = _ck85.ROOT, _ck85.HERE
+            _ck85.ROOT = root_dir
+            _ck85.HERE = os.path.join(root_dir, "scripts")
+            try:
+                getattr(_ck85, fn_name)()
+            finally:
+                _ck85.ROOT, _ck85.HERE = old_root, old_here
+                _ck85.err = orig_err
+            return errs
+
+        _real_root = os.path.dirname(HERE)
+
+        def _mk85(bad_skill=None, bad_script=None):
+            """摆一个临时根目录：好副本打底，要注入坏的就换掉。"""
+            d = _tf85.mkdtemp(prefix="menu85_")
+            os.makedirs(os.path.join(d, "scripts"), exist_ok=True)
+            shutil.copy(os.path.join(_real_root, "SKILL.md"), os.path.join(d, "SKILL.md"))
+            shutil.copy(os.path.join(HERE, "update-notice.py"),
+                        os.path.join(d, "scripts", "update-notice.py"))
+            # _config.py 一并复制：脚本要 import 它，缺了会让**自检跑不起来**，
+            # 报错原因变成「环境缺失」而不是「目标判据被破坏」——那样的反向注入证明不了什么。
+            shutil.copy(os.path.join(HERE, "_config.py"),
+                        os.path.join(d, "scripts", "_config.py"))
+            if bad_skill:
+                p = os.path.join(d, "SKILL.md")
+                txt = open(p, encoding="utf-8").read()
+                txt = bad_skill(txt)
+                open(p, "w", encoding="utf-8").write(txt)
+            if bad_script:
+                p = os.path.join(d, "scripts", "update-notice.py")
+                txt = open(p, encoding="utf-8").read()
+                txt = bad_script(txt)
+                open(p, "w", encoding="utf-8").write(txt)
+            return d
+
+        # 对照组：真文件跑两道闸必须零错误（否则下面的反向注入说明不了问题）
+        _ok85 = (not _gate85(_real_root, "check_menu_triggers")) and \
+                (not _gate85(_real_root, "check_update_notice"))
+        check("反向注入（对照）：真文件跑两道新闸零错误（证明对照组有效）", _ok85, "真文件也报错了")
+
+        # 反向注入①：把「?」塞回 README 组 → 菜单闸必须报错
+        def _bad_q85(txt):
+            out = []
+            for line in txt.splitlines():
+                if "README.md" in line and line.strip().startswith("|") and "?" not in line:
+                    out.append(line.rstrip() + " ／ **?**")
+                else:
+                    out.append(line)
+            return "\n".join(out) + "\n"
+
+        _d85 = _mk85(bad_skill=_bad_q85)
+        _e85 = _gate85(_d85, "check_menu_triggers")
+        check("反向注入①：把「?」塞回 README 组 → 菜单闸必须报错",
+              bool(_e85), "未报错：%r" % (_e85[:2],))
+        shutil.rmtree(_d85, ignore_errors=True)
+
+        # 反向注入②：删掉乱输入兜底条款 → 菜单闸必须报错
+        def _bad_red85(txt):
+            return txt.replace("乱输入时的红线", "乱输入的处理")
+
+        _d85 = _mk85(bad_skill=_bad_red85)
+        _e85 = _gate85(_d85, "check_menu_triggers")
+        check("反向注入②：删掉乱输入兜底条款 → 菜单闸必须报错",
+              bool(_e85), "未报错：%r" % (_e85[:2],))
+        shutil.rmtree(_d85, ignore_errors=True)
+
+        # 反向注入③：删掉「menu」触发词（只留一处）→ 菜单闸必须报错
+        def _bad_menu85(txt):
+            return txt.replace("menu", "MENU85")
+
+        _d85 = _mk85(bad_skill=_bad_menu85)
+        _e85 = _gate85(_d85, "check_menu_triggers")
+        check("反向注入③：删掉「menu」触发词 → 菜单闸必须报错",
+              bool(_e85), "未报错：%r" % (_e85[:2],))
+        shutil.rmtree(_d85, ignore_errors=True)
+
+        # 反向注入④：把每日上限改成 5 次 → 更新提醒闸必须报错
+        def _bad_cap85(txt):
+            return txt.replace("MAX_DAILY_NOTICES = 3", "MAX_DAILY_NOTICES = 5")
+
+        _d85 = _mk85(bad_script=_bad_cap85)
+        _e85 = _gate85(_d85, "check_update_notice")
+        check("反向注入④：把每日上限改成 5 次 → 更新提醒闸必须报错",
+              bool(_e85), "未报错：%r" % (_e85[:2],))
+        shutil.rmtree(_d85, ignore_errors=True)
+
+        # 反向注入⑤：把周期改成 7 天 → 更新提醒闸必须报错
+        def _bad_cycle85(txt):
+            return txt.replace("CYCLE_DAYS = 30", "CYCLE_DAYS = 7")
+
+        _d85 = _mk85(bad_script=_bad_cycle85)
+        _e85 = _gate85(_d85, "check_update_notice")
+        check("反向注入⑤：把更新周期改成 7 天 → 更新提醒闸必须报错",
+              bool(_e85), "未报错：%r" % (_e85[:2],))
+        shutil.rmtree(_d85, ignore_errors=True)
+
+        # 反向注入⑥：删掉「不自动更新」口径 → 更新提醒闸必须报错
+        def _bad_auto85(txt):
+            return txt.replace("不自动更新", "自动处理")
+
+        _d85 = _mk85(bad_skill=_bad_auto85)
+        _e85 = _gate85(_d85, "check_update_notice")
+        check("反向注入⑥：删掉「不自动更新」口径 → 更新提醒闸必须报错",
+              bool(_e85), "未报错：%r" % (_e85[:2],))
+        shutil.rmtree(_d85, ignore_errors=True)
+    except Exception as e:                                     # noqa: BLE001
+        check("菜单触发词自检", False, repr(e))
+
     print("\n[3.5] 版本与依赖")
     try:
         v = run([PY, os.path.join(HERE, "version.py")])

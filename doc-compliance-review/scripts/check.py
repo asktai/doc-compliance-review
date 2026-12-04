@@ -931,6 +931,129 @@ def check_freshness_engine():
     info("法规库失效巡检：离线自检 %d 项全过（判据可分辨一致/换版，库内源可定位）" % n_ok)
 
 
+def check_update_notice():
+    """法规库更新提醒门禁：**30 天一轮、每天最多 3 次、只提醒不自动更新**。
+
+    为什么要有这道关（2026-12-04 立）
+    ----------------------------------------------------------------------------
+    提醒机制最容易被「悄悄失效」的三种方式：
+      ① 上限被人放宽成「每天 5 次」——提醒变成骚扰，用户就会把整个技能静音；
+      ② 周期被人改短／改长——30 天的承诺就不再是 30 天；
+      ③ 「不自动更新」的口径被删掉——机制从「提醒」变成「自动改库」，
+         而自动改库意味着**未经人同意就动库**，这是本技能的红线。
+
+    所以这三件事都**实扫比对**（代码常量 ↔ 文档口径），不是「文档里有没有那句话」：
+    文档写「每天最多 3 次」而代码是 5，门禁必须红——否则文档是在骗人。
+
+    另守一条**行为底线**：提醒脚本必须 **E0 离线**——
+    「判定要不要提醒」只需要本机日期与本机状态，**一旦它能联网，
+    打开技能这个动作就可能悄悄发出请求**，那与本技能的联网纪律直接冲突。
+    """
+    sp = os.path.join(HERE, "update-notice.py")
+    if not os.path.exists(sp):
+        err("缺少 scripts/update-notice.py（法规库 30 天更新提醒）——到期无人吱一声")
+        return
+    src = _read(sp)
+    sk = _read(os.path.join(ROOT, "SKILL.md"))
+
+    # ① 脚本必须 E0 离线：提醒动作不得携带任何出网路径
+    if not re.search(r"^#[ \t]*net-tier:[ \t]*E0\b", src, re.M):
+        err("update-notice.py 未标 E0 档——提醒脚本必须离线：判定只需本机日期与状态")
+    for bad in ("import requests", "import urllib", "import socket", "import http",
+                "urlopen(", "requests.get("):
+        if bad in src:
+            err("update-notice.py 出现联网路径「%s」——提醒判定不许出网" % bad)
+
+    # ② 两个常量必须在脚本里写死（不靠配置项漂移）
+    m_cycle = re.search(r"^CYCLE_DAYS\s*=\s*(\d+)", src, re.M)
+    m_cap = re.search(r"^MAX_DAILY_NOTICES\s*=\s*(\d+)", src, re.M)
+    if not m_cycle:
+        err("update-notice.py 缺 CYCLE_DAYS 常量——更新周期不得漂移")
+    elif int(m_cycle.group(1)) != 30:
+        err("update-notice.py 的更新周期是 %s 天，与约定的 30 天不一致" % m_cycle.group(1))
+    if not m_cap:
+        err("update-notice.py 缺 MAX_DAILY_NOTICES 常量——每日提醒上限不得漂移")
+    elif int(m_cap.group(1)) != 3:
+        err("update-notice.py 的每日提醒上限是 %s 次，与约定的 3 次不一致" % m_cap.group(1))
+
+    # ③ 文档口径须与代码实数一致（文档写几，就真是几）
+    if m_cap and ("每天最多提醒 %s 次" % m_cap.group(1)) not in sk:
+        err("SKILL.md 未写明「每天最多提醒 %s 次」（与代码上限一致）" % m_cap.group(1))
+    if m_cycle and ("每 %s 天一次" % m_cycle.group(1)) not in sk:
+        err("SKILL.md 未写明「每 %s 天一次」（与代码周期一致）" % m_cycle.group(1))
+
+    # ④ 三个选项文案与「不自动更新」口径必须写在文档里
+    for must in ("好的，马上更新", "暂停，稍后更新", "知道了，但不更新"):
+        if must not in sk:
+            err("SKILL.md 缺更新提醒选项「%s」——三选一必须齐整，不能少一项" % must)
+    if "不自动更新" not in sk:
+        err("SKILL.md 未写明「不自动更新」——提醒机制不得变成自动改库（红线）")
+    if "步骤 0.4" not in sk:
+        err("SKILL.md 缺「步骤 0.4 法规库更新提醒」——首轮提醒无落点")
+
+    # ⑤ 脚本离线自检必须过（判据本身能跑，不是摆设）
+    try:
+        r = subprocess.run([sys.executable, sp, "--self-test"],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           env=_utf8_env(), timeout=120)
+    except Exception as e:
+        err("更新提醒脚本自检跑不起来：%s" % e)
+        return
+    out = (r.stdout or "") + (r.stderr or "")
+    if r.returncode != 0:
+        err("更新提醒脚本自检未通过（退出 %d）：%s"
+            % (r.returncode, out.strip().splitlines()[-1] if out.strip() else "无输出"))
+        return
+    if "自检通过" not in out:
+        err("更新提醒脚本自检未报「自检通过」——判据被删或改名，门禁等于失效")
+        return
+    n = len(re.findall(r"组断言全过", out))
+    info("法规库更新提醒：30 天一轮、每天上限 3 次、只提醒不自动更新；离线自检 %s 组断言全过" % n)
+
+
+def check_menu_triggers():
+    """菜单触发词与「乱输入兜底」门禁。
+
+    为什么要有这道关（2026-12-04 立）
+    ----------------------------------------------------------------------------
+    「打开技能只显示菜单、输入乱码也只显示菜单」这条约定，**全靠 SKILL.md 承载**
+    ——它不是代码能做的事（触发与呈现都在模型层）。而纯文档约定最容易失守：
+    有人改写第二十章那张触发词表，把 `?` 挪回 README 组、或删掉「menu／交互／interaction」，
+    门禁若不查，用户输 `?` 拿到的是一篇手册而不是菜单——**功能还在，但用户找不着了**。
+
+    守三条：
+      ① **触发词齐备**：`menu`／`交互`／`interaction` 必须在**第二十章表与步骤 0.5 两处**都在；
+         少一处＝两处口径打架（这张表是入口，0.5 是行为，须同源）。
+      ② **`?` 归菜单不归 README**：单独 `?` 显示菜单是明确约定；
+         若它还留在 README 那一行，两种输入会给出两种东西，**使用者无从预期**。
+      ③ **乱输入兜底条款在位**：不许猜意图、不许追问、不许联网、不许调引擎——
+         这条若被删，乱输入就会触发模型自由发挥（过度思考），正是要防的病。
+    """
+    sk = _read(os.path.join(ROOT, "SKILL.md"))
+
+    # ① 触发词双处齐备
+    for w in ("menu", "交互", "interaction"):
+        if sk.count(w) < 2:
+            err("菜单触发词「%s」在 SKILL.md 中只出现 %d 次——须在第二十章表与步骤 0.5 两处都在"
+                % (w, sk.count(w)))
+
+    # ② `?` 不得再挂在 README 那一行（行级判定：只看含 README.md 的表行）
+    bad_q = []
+    for line in sk.splitlines():
+        if "README.md" in line and "?" in line and line.strip().startswith("|"):
+            bad_q.append(line.strip()[:60])
+    if bad_q:
+        err("「?」仍挂在 README 组（单独 ? 应显示菜单，不出手册）：%s" % "；".join(bad_q[:2]))
+
+    # ③ 乱输入兜底条款
+    for must in ("乱输入时的红线", "不追问", "只出菜单"):
+        if must not in sk:
+            err("SKILL.md 缺「%s」——乱输入兜底条款被删，模型会开始自由发挥（过度思考）" % must)
+    if "什么都不做" not in sk:
+        err("SKILL.md 未写明「无指令时除了出菜单什么都不做」——打开技能时的静默约定失守")
+    info("菜单触发词：menu/交互/interaction 双处齐备；单独 ? 归菜单；乱输入兜底条款在位")
+
+
 def check_hardcoded_paths():
     """回归检查：脚本内是否残留盘符字面量。
 
@@ -6100,6 +6223,8 @@ def main():
         check_legal_db()
         check_legal_db_names_reachable()
         check_legal_catalog()
+        check_update_notice()
+        check_menu_triggers()
         check_legal_crosscheck()
         check_cite_alignment()
         check_freshness_engine()
