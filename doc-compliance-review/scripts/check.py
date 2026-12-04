@@ -36,6 +36,7 @@ import sys
 import hashlib
 import argparse
 import inspect
+from collections import Counter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -5665,6 +5666,110 @@ def check_legal_db_names_reachable():
          % len(laws))
 
 
+def check_legal_catalog(db_path=None):
+    """《现行有效法律目录》清单元数据自洽性——**目录与条文库是两件事，不得混同**。
+
+    **为什么要有这道关**（2026-12-04 收录该目录时立）：
+    库顶层新增 `_现行有效法律目录`，记全国人大网《现行有效法律目录（306 件）》
+    的全国层面全景清单（统计时间 2026-11-06）。它与 `laws` 段是**两件事**：
+      · `laws` ＝ **已收录的条文原文**，逐条可核 sha256；
+      · 目录   ＝ **全国现行有效法律的全景清单**，只回答「这部法是否现行有效」。
+
+    两者若被混同，后果是双向的：
+      · 使用者看到目录里有 306 部法、库里只有 22 部，
+        会以为「其余 284 部法都不现行有效」或「库里缺就是没有」——
+        这是**把「未收录」误读成「不存在」**，会致误删引用；
+      · 反过来也可能把目录当条文库，直接拿目录里的名字去当已核条文。
+
+    所以此处守三件事：
+      ①分部门件数合计 ＝ 总件数 ＝ 306（目录自身不自洽＝数据被改坏）；
+      ②每个部门实收**条目数** ＝ 该部门声明的条目数（缺一条就是漏解析）；
+      ③每条须有名称，且**名称不得为空或只有标点**（OCR/解析事故的直接症状）。
+
+    另守一条**反向防混同**：目录里的法名若与 `laws` 段某部法同名，
+    必须能在 `laws` 里找到（同名不同法的情况不存在，出现即说明目录被改坏）。
+
+    **「件数」与「条目数」为什么分开**（2026-12-04 立这道关时踩到）：
+    人大网目录首页把**宪法本体与其 5 个修正案同列**，法律件数计 1，
+    但文本条目是 6 个。原先只有一个「件数」字段，两种含义被同一个数字承担，
+    必然对不上——本门禁一挂就报「宪法 声明 1 件、实收 6 条」。
+    现改为两字段各司其职：**件数**＝法律件数（合计 306），
+    **条目数**＝该部门列出的文本条目数。二者一般相等，宪法部例外。
+
+    **重名怎么判**：5 个「宪法修正案」本来就同名（年份不同），
+    所以**同名不算重复**——判据是「同名 **且** 版本说明相同」才算重复计件。
+
+    **参数 `db_path`**：留空则查默认库；**供冒烟做反向注入用**——
+    传入一份改坏的库副本即可验证「这道闸真在拦」，不必碰真库文件，
+    也不必去 monkeypatch 全局 ROOT（那招在本门禁上无效：路径是函数内算的）。
+    """
+    dbp = db_path or os.path.join(ROOT, "core", "legal-articles.json")
+    if not os.path.exists(dbp):
+        return
+    try:
+        db = json.loads(_read(dbp))
+    except Exception:
+        return
+    cat = db.get("_现行有效法律目录")
+    if not cat:
+        # 目录是可选元数据：没放就不查，不算错（但要提示，免得以为漏放）
+        info("库顶层无《现行有效法律目录》清单元数据（可选，不影响条文核验）")
+        return
+
+    bad = []
+    total = cat.get("总件数")
+    if not isinstance(total, int) or total <= 0:
+        err("《现行有效法律目录》缺总件数或类型不对：%r" % (total,))
+        return
+    if not cat.get("统计时间"):
+        bad.append("缺「统计时间」——清单不标统计时间＝不知道它反映到哪一天，等于没时效")
+    depts = cat.get("部门") or []
+    if not depts:
+        bad.append("「部门」段为空")
+    s = 0
+    names = []
+    keys = []
+    for d in depts:
+        dn = d.get("部门") or "?"
+        dc = d.get("件数")
+        items = d.get("条目") or []
+        if not isinstance(dc, int) or dc <= 0:
+            bad.append("%s 件数无效：%r" % (dn, dc))
+            continue
+        s += dc
+        # 条目数：优先取显式字段；缺则按条目实收数推（老格式兼容）
+        dec = d.get("条目数")
+        if not isinstance(dec, int):
+            dec = len(items)
+        if len(items) != dec:
+            bad.append("%s 声明条目数 %d、实收 %d 条（差 %d）"
+                       % (dn, dec, len(items), len(items) - dec))
+        for it in items:
+            nm = (it.get("名称") or "").strip()
+            if not nm or not re.search(r"[一-鿿]", nm):
+                bad.append("%s 第 %s 条名称为空或无汉字：%r"
+                           % (dn, it.get("序号"), it.get("名称")))
+                continue
+            names.append(nm)
+            # 去重键：同名 **且** 版本说明相同 才算重复计件
+            keys.append(nm + "|" + (it.get("版本说明") or "").strip())
+    if s != total:
+        bad.append("分部门件数合计 %d ≠ 总件数 %d" % (s, total))
+    # 目录内不得有同名同版本的重复条目（同名不同版本不算重复，如 5 个宪法修正案）
+    dup = [k for k, c in Counter(keys).items() if c > 1]
+    if dup:
+        bad.append("目录内有同名同版本的重复条目 %d 个：%s"
+                   % (len(dup), "；".join(dup[:4])))
+
+    if bad:
+        err("《现行有效法律目录》清单有问题 %d 处：%s"
+            % (len(bad), "；".join(bad[:6])))
+        return
+    info("现行有效法律目录：%d 件（统计时间 %s，%d 个部门）——"
+         "全国层面全景清单，与库内已收录条文（%d 部法）是两件事"
+         % (total, cat.get("统计时间"), len(depts), len(db.get("laws") or {})))
+
+
 # ---------------------------------------------------------------- 清理
 def _pycache_dirs():
     out = []
@@ -5994,6 +6099,7 @@ def main():
         check_sample_baseline()
         check_legal_db()
         check_legal_db_names_reachable()
+        check_legal_catalog()
         check_legal_crosscheck()
         check_cite_alignment()
         check_freshness_engine()

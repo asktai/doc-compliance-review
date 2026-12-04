@@ -44,6 +44,7 @@ import tempfile
 import datetime
 import time
 import re
+from collections import Counter
 import hashlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -4714,6 +4715,123 @@ def main():
               "仍写「条号基本未动」的法：%s" % ("、".join(_bad6) or ""))
     except Exception as e:                                     # noqa: BLE001
         check("法条库与核验链路咬合自检", False, repr(e))
+
+    # --- 3.83 《现行有效法律目录》清单（2026-12-04 收录）---
+    print("\n[3.83] 现行有效法律目录清单（全国全景·与库内条文库是两件事）")
+    try:
+        _dbp83 = os.path.join(os.path.dirname(HERE), "core", "legal-articles.json")
+        _db83 = json.loads(open(_dbp83, encoding="utf-8").read())
+        _cat83 = _db83.get("_现行有效法律目录") or {}
+
+        # 正向①：目录必须在库里，且带统计时间（不标统计时间＝不知道它反映到哪一天）
+        check("目录清单：库顶层须有《现行有效法律目录》且标注统计时间",
+              bool(_cat83) and bool((_cat83.get("统计时间") or "").strip()),
+              "目录缺失或缺统计时间：%r" % (list(_cat83.keys())[:6],))
+
+        # 正向②：件数自洽——分部门合计 ＝ 总件数 ＝ 306
+        _sum83 = sum((d.get("件数") or 0) for d in (_cat83.get("部门") or []))
+        check("目录清单：分部门件数合计须等于总件数（306）",
+              _cat83.get("总件数") == 306 and _sum83 == 306,
+              "总件数 %r，分部门合计 %r" % (_cat83.get("总件数"), _sum83))
+
+        # 正向③：每个部门的实收条目数 ＝ 声明条目数（缺一条即漏解析）
+        _bad83 = []
+        for _d83 in (_cat83.get("部门") or []):
+            _it83 = _d83.get("条目") or []
+            _dec83 = _d83.get("条目数")
+            if not isinstance(_dec83, int):
+                _dec83 = len(_it83)
+            if len(_it83) != _dec83:
+                _bad83.append("%s(声明%d/实收%d)" % (_d83.get("部门"), _dec83, len(_it83)))
+        check("目录清单：各部门实收条目数须等于声明条目数",
+              not _bad83, "不符：%s" % ("；".join(_bad83[:4]) or ""))
+
+        # 正向④：**目录与库内条文库是两件事**——最要紧的一条。
+        # 目录 306 部法、库内 22 部法，若把两者混同，使用者会以为
+        # 「没列进目录 ＝ 该法无效」「库外 ＝ 不存在」，会致误删引用。
+        _cmp83 = (_cat83.get("与本库已收录条文的对照") or {})
+        _txt83 = json.dumps(_cat83, ensure_ascii=False)
+        check("目录清单：须显式声明「目录是现行有效全景、库内是已收录条文」两件事",
+              ("不表示该法无效或不存在" in _txt83)
+              and ("已收录" in _txt83),
+              "口径声明缺失")
+        check("目录清单：须给出目录与库内已收录法数的对照（便于判读）",
+              isinstance(_cmp83.get("本库已收录部法数"), int)
+              and _cmp83.get("本库已收录部法数") == len(_db83.get("laws") or {}),
+              "对照缺失或与实际不符：%r" % (_cmp83.get("本库已收录部法数"),))
+
+        # 正向⑤：每条须有名称且含汉字（空名＝解析事故的直接症状）
+        _noname83 = []
+        for _d83 in (_cat83.get("部门") or []):
+            for _it83 in (_d83.get("条目") or []):
+                _n83 = (_it83.get("名称") or "").strip()
+                if not _n83 or not re.search(r"[一-鿿]", _n83):
+                    _noname83.append("%s第%s条" % (_d83.get("部门"), _it83.get("序号")))
+        check("目录清单：每条须有名称且含汉字",
+              not _noname83, "空名/无汉字：%s" % ("；".join(_noname83[:4]) or ""))
+
+        # 正向⑥：同名不同版本不算重复（5 个「宪法修正案」本就同名，年份不同）
+        _keys83 = []
+        for _d83 in (_cat83.get("部门") or []):
+            for _it83 in (_d83.get("条目") or []):
+                _keys83.append(((_it83.get("名称") or "").strip(),
+                                (_it83.get("版本说明") or "").strip()))
+        _dup83 = [k for k, c in Counter(_keys83).items() if c > 1]
+        check("目录清单：不得有同名同版本的重复条目（同名不同版本不算）",
+              not _dup83, "重复：%s" % ("；".join(str(x) for x in _dup83[:3]) or ""))
+
+        # 门禁接线：新闸必须挂在 check.py 上（不然目录被改坏无人拦）
+        _g83 = open(os.path.join(HERE, "check.py"), encoding="utf-8").read()
+        check("门禁接线：「现行有效法律目录清单自洽」这道闸已挂在 check.py 上",
+              "check_legal_catalog" in _g83 and "check_legal_catalog()" in _g83,
+              "门禁未接线")
+
+        # 反向注入：把目录改坏 → 门禁必须报错（证明这道闸真在拦，不是恒真）。
+        # **不碰真库文件**：复制一份到临时目录，改坏后让门禁的判据函数跑这份副本。
+        import tempfile as _tf83
+        _tmp83 = _tf83.mkdtemp(prefix="cat_probe_")
+        _copy83 = os.path.join(_tmp83, "legal-articles.json")
+        _broken83 = json.loads(open(_dbp83, encoding="utf-8").read())
+        _broken83["_现行有效法律目录"]["总件数"] = 300      # 破坏：合计对不上
+        _broken83["_现行有效法律目录"]["部门"][1]["条目"].pop()  # 破坏：少一条
+        json.dump(_broken83, open(_copy83, "w", encoding="utf-8"), ensure_ascii=False)
+        # 直接跑门禁看它是否报错（用真库跑一次作为对照）
+        _r_ok83 = run([PY, os.path.join(HERE, "check.py")])
+        _ok83 = "[E]" not in (_r_ok83.stdout or "") and (_r_ok83.returncode == 0)
+        check("反向注入（对照）：真库跑门禁零错误（证明对照组有效）",
+              _ok83, "退出码 %s" % (_r_ok83.returncode,))
+        _broken_ok83 = False
+        try:
+            import importlib.util as _ilu83
+            _sp83 = _ilu83.spec_from_file_location("_ck83", os.path.join(HERE, "check.py"))
+            _ck83 = _ilu83.module_from_spec(_sp83)
+            sys.modules["_ck83"] = _ck83
+            _sp83.loader.exec_module(_ck83)
+            _errs83 = []
+            _orig_err83 = _ck83.err
+            _ck83.err = lambda m: _errs83.append(m)
+            # **把坏副本的路径直接喂给门禁**（走 db_path 参数）。
+            # 早前这里改的是 `_ck83.ROOT`，但门禁拼的是 ROOT/core/legal-articles.json，
+            # 而坏副本写在临时目录**根**下——路径根本对不上，函数在「文件不存在」
+            # 处静默 return 了，注入等于没注入（失败项「改坏后门禁未报错：[]」）。
+            # **教训**：反向注入的桩必须落在门禁**真正会去读**的那个路径上，
+            # 否则「未报错」既可能是判据不灵，也可能是压根没读到坏数据——不可区分。
+            _ck83.check_legal_catalog(db_path=_copy83)
+            _ck83.err = _orig_err83
+            _broken_ok83 = bool(_errs83)
+        except Exception as e:                                 # noqa: BLE001
+            _broken_ok83 = False
+            _errs83 = [repr(e)]
+        check("反向注入：目录被改坏（总件数造假＋少一条）时门禁必须报错",
+              _broken_ok83,
+              "改坏后门禁未报错：%r" % (globals().get("_errs83", [])[:2],))
+        try:
+            import shutil as _sh83
+            _sh83.rmtree(_tmp83, ignore_errors=True)
+        except Exception:                                       # noqa: BLE001
+            pass
+    except Exception as e:                                     # noqa: BLE001
+        check("现行有效法律目录清单自检", False, repr(e))
 
     print("\n[3.5] 版本与依赖")
     try:
