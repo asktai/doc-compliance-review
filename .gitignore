@@ -65,3 +65,10 @@ publish.py
 # ⚠ 若你要把自建私有库也做版本管理（私有 fork），用 `git add -f` 或改本节规则。
 doc-compliance-review/private/*
 !doc-compliance-review/private/_template-*
+
+# ── 在线站：发布站独立成仓，父仓只留构建与测试脚本（2026-12-04）────────
+# site/law-search/ 是**发布站的工作副本，自带 .git**（远端 asktai/law-search），
+# 与本仓是两个独立仓库，故整体不入本仓——它由 site/publish-law-search.sh 推送。
+# 本仓只留：构建脚本（build-law-search.py）＋测试脚本（verify/ui-test/online-test）＋
+# 截图工具（shot.js）——它们是「怎么把这个站做出来」的凭据。
+site/law-search/
