@@ -773,22 +773,109 @@ def _rev_find_span(cur, o):
         return -1, -1
     # 把归一化下标映射回原文下标。
     #
-    # 2026-12-04 修正：原实现建索引映射时按**原文**字符数递增（k 每字符 +1），
+    # 2026-12-04 修正（其一）：原实现建索引映射时按**原文**字符数递增（k 每字符 +1），
     # 却拿它去索引**归一化后**的坐标——NFKC 归一化会把全角字符折成半角、可能改变字符
     # 个数（如 ︰→: 之类），于是归一化坐标与 idx_map 错位，取到的 span 是错的。
     # 实测随机样本中 165/4000 例取错 span，表现为「明明该条款却定位不上」→ 漏改或改错段。
     # 修法：索引映射与 _rev_norm 用**同一套归一化规则**逐字符构建——
     # 对每个原文字符先做 NFKC 归一化，再去空白，得到它归一化后的坐标；
     # 若该字符归一化后为空（纯空白），则不占坐标。
-    idx_map = []
-    for k, ch in enumerate(cur):
-        for ch2 in unicodedata.normalize("NFKC", ch):
-            if re.match(r"[\s\u3000]", ch2):
-                continue
-            idx_map.append(k)
+    #
+    # 2026-12-04 修正（其二，组合字符边界）：上面那个「逐字符归一化」**仍与 _rev_norm
+    # 的整串归一化不等价**——组合字符处两者长度不同：
+    #   整串 NFKC：'e'+U+0301 → 'é'（1 字）
+    #   逐字 NFKC：'e' → 'e'（1 字）、U+0301 → 组合符（1 字）＝共 2 字
+    # 于是 idx_map 比 nc 长一位，映射整体右移，取回错误 span。
+    # 实测新版（`第三条 甲方应当履行义务`）取得 (10,23)，应为 (11,24)，
+    # 取回的是 '。第三条 甲方应当履行义务'（多带了一个前导句号）。
+    # 中文法律文本罕见组合字符，但错 span 的后果是**改错段落**，不能靠「罕见」放过。
+    #
+    # 现行修法：**以整串归一化为准**重建映射——
+    #   ① 先算出每个原字符在「整串 NFKC」中实际占几个字符（_rev_per_char_norm）；
+    #   ② 按贡献量展开成「归一化坐标 → 原文字符下标」；
+    #   ③ 归一化把多个原字符并成一个（组合字符）时，映射落在**该组首字符**下标，
+    #      保证 span 起点不落在组合字符中间；
+    #   ④ 映射长度须与归一化串长度严格一致，否则宁可不匹配（返回 -1,-1），
+    #      也不返回错 span——**宁可漏改，不可改错**。
+    idx_map = _rev_build_index(cur, len(nc))
+    if idx_map is None:
+        return -1, -1
     if j >= len(idx_map) or j + len(no_) - 1 >= len(idx_map):
         return -1, -1
     return idx_map[j], idx_map[j + len(no_) - 1] + 1
+
+
+def _rev_per_char_norm(cur):
+    """算每个原字符在**整串 NFKC** 中占几个字符。
+
+    组合字符（'e'+U+0301）在整串 NFKC 里合并成 1 字，逐字符看却是 2 字——
+    只看「单字符 NFKC 长度」会算错贡献量。故用序列对齐：
+    把「整串 NFKC 结果」与「逐字符 NFKC 拼接结果」对齐，
+    取每个原字符在整串结果中的实际跨度。
+    对齐失败（理论上不该发生）时退回逐字符长度——略偏但不崩。
+    """
+    per = [unicodedata.normalize("NFKC", ch) for ch in cur]
+    flat = "".join(per)
+    full = unicodedata.normalize("NFKC", cur)
+    if flat == full:
+        return [len(x) for x in per]
+    # flat 中每个原字符的起点
+    starts, acc = [], 0
+    for p in per:
+        starts.append(acc)
+        acc += len(p)
+    counts = [0] * len(cur)
+    sm = difflib.SequenceMatcher(None, flat, full, autojunk=False)
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag != "equal":
+            continue
+        for off in range(i2 - i1):
+            fpos = i1 + off
+            lo = 0
+            for idx, st in enumerate(starts):
+                if st <= fpos:
+                    lo = idx
+                else:
+                    break
+            counts[lo] += 1
+    if sum(counts) != len(full):
+        return [len(x) for x in per]
+    return counts
+
+
+def _rev_build_index(cur, target_len):
+    """建「归一化坐标 → 原文字符下标」映射，坐标口径与 _rev_norm **完全一致**。
+
+    _rev_norm 做两件事：①整串 NFKC ②去空白。本函数必须把两步都算进去，
+    否则映射长度与归一化串对不上（实测：只算 NFKC 时原文里的空格还在，
+    映射比目标长 → 误判「算不齐」→ 整段定位失败，能力反退）。
+
+    步骤：
+      A. cur → 整串 NFKC：算出每个原字符占几个 NFKC 字符（_rev_per_char_norm）；
+      B. 整串 NFKC → 去空白：在 NFKC 串上标出哪些位置是空白（不占归一化坐标），
+         每个非空白位置归到它所属的原字符名下；
+      C. 按归属展开成「归一化坐标 → 原文字符下标」。
+
+    返回长度等于 target_len 的列表；算不齐时返回 None
+    （宁可匹配失败不返回错 span——**宁可漏改，不可改错**）。
+    """
+    counts_full = _rev_per_char_norm(cur)
+    full = unicodedata.normalize("NFKC", cur)
+    # A→B：整串 NFKC 每个位置归属哪个原字符
+    owner = []
+    for k, cnt in enumerate(counts_full):
+        owner.extend([k] * cnt)
+    if len(owner) != len(full):
+        return None
+    # B：整串 NFKC → 去空白（与 _rev_norm 的 re.sub(r"[\\s\\u3000]+","") 同规则）
+    idx_map = []
+    for pos, ch in enumerate(full):
+        if re.match(r"[\s\u3000]", ch):
+            continue          # 空白不占归一化坐标
+        idx_map.append(owner[pos])
+    if len(idx_map) != target_len:
+        return None
+    return idx_map
 
 
 def _change_cost(a, b):

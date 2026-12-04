@@ -34,6 +34,32 @@ try:
 except Exception:
     pass
 _sys.dont_write_bytecode = True   # 不在技能目录留下 __pycache__（避免缓存残留）
+#
+# 2026-12-04 补：上一行**挡不住 exec_module**。
+# `sys.dont_write_bytecode` 只对 `import` 生效，而本脚本有 22 处
+# `spec_from_file_location(...) + loader.exec_module(...)`——**绕过 import 机制**，
+# 于是 Python 照样在 scripts/__pycache__ 写下 .pyc。
+# 后果不是「多几个文件」，而是**测试互相干扰**：冒烟中途把技能目录复制成
+# 「分发副本」再跑 check.py，副本里带着 __pycache__，门禁的「缓存防护」
+# 于是报 1 个错 → 5 项「完整副本跑 check.py 须 0 错」类断言假红。
+# 实测：连跑两次冒烟，第一轮全绿、第二轮 5 项失败——失败原因全在冒烟自己。
+#
+# 正解：把字节码的落盘位置整体挪到临时目录（Python 3.8+ 的 pycache_prefix）。
+# 这样**无论谁 import、怎么 import**，缓存都落不到技能目录里，
+# 源目录保持干净，副本也就不会被污染。
+# 临时目录在脚本结束时随 --keep 判断一并清（见文末清理段）。
+import os as _os_early
+try:
+    import tempfile as _tf_pyc
+    _PYC_DIR = _tf_pyc.mkdtemp(prefix="dcr_pyc_")
+    _sys.pycache_prefix = _PYC_DIR
+    # **子进程也要挪走**：`sys.pycache_prefix` 只对当前进程有效，
+    # 而冒烟有大量 `run([PY, ...])` 起的子进程（跑 check.py、pack.py 等）——
+    # 子进程有自己的解释器，会把 .pyc 写回**技能目录**的 scripts/__pycache__。
+    # 环境变量 PYTHONPYCACHEPREFIX 会被子进程继承，才是真正管住全局的那一手。
+    _os_early.environ["PYTHONPYCACHEPREFIX"] = _PYC_DIR
+except Exception:
+    _PYC_DIR = None
 import os
 import sys
 import json
@@ -5089,6 +5115,95 @@ def main():
     except Exception as e:                                     # noqa: BLE001
         check("菜单触发词自检", False, repr(e))
 
+    print("\n[3.86] 解析链与修订引擎两处边界修复（REVIEW-2026-12-04-01 遗留项）")
+    try:
+        import importlib.util as _ilu86
+
+        # ① _TAIL_NOISE 词尾约束：正文级长句里的「相关附件」不得被当页面构件砍掉
+        _lp86 = _ilu86.spec_from_file_location("_lp86", os.path.join(HERE, "legal-parse.py"))
+        _lp86m = _ilu86.module_from_spec(_lp86)
+        sys.modules["_lp86"] = _lp86m
+        _lp86.loader.exec_module(_lp86m)
+
+        _txt86 = "当事人申请行政处罚的，应当提交相关附件。行政机关应当自受理之日起七日内作出处理决定。"
+        check("①-1 正文里的「相关附件」不被砍掉（词尾约束生效）",
+              _lp86m.strip_tail_noise(_txt86) == _txt86,
+              "砍后 %r" % _lp86m.strip_tail_noise(_txt86)[:40])
+        _txt86b = "当事人应当提交相关附件，逾期视为放弃。"
+        check("①-2 正文里的「相关附件，」不被砍掉",
+              _lp86m.strip_tail_noise(_txt86b) == _txt86b,
+              "砍后 %r" % _lp86m.strip_tail_noise(_txt86b)[:40])
+        _txt86c = "本条规定详见正文内容说明部分。相关附件：某某文件.pdf"
+        check("①-3 页面构件「相关附件：xxx.pdf」仍被砍掉（修复不能丢原能力）",
+              _lp86m.strip_tail_noise(_txt86c) != _txt86c,
+              "砍后 %r" % _lp86m.strip_tail_noise(_txt86c))
+        _txt86d = "本条内容详见正文说明部分。附件名称：附表一"
+        check("①-4 页面构件「附件名称：附表一」仍被砍掉",
+              _lp86m.strip_tail_noise(_txt86d) != _txt86d,
+              "砍后 %r" % _lp86m.strip_tail_noise(_txt86d))
+
+        # 全库回归：906 条零变化
+        _db86 = json.loads(open(os.path.join(os.path.dirname(HERE), "core",
+                                            "legal-articles.json"), encoding="utf-8").read())
+        _hit86 = 0
+        _tot86 = 0
+        for _law, _arts in (_db86.get("laws") or {}).items():
+            for _no, _a in _arts.items():
+                _t = _a.get("text", "")
+                _tot86 += 1
+                if _lp86m.strip_tail_noise(_t) != _t:
+                    _hit86 += 1
+        check("①-5 全库回归：%d 条法条被砍 0 条" % _tot86,
+              _hit86 == 0, "命中 %d 条" % _hit86)
+
+        # ② _rev_find_span 组合字符边界：整串 NFKC 与逐字 NFKC 长度不等处不得取错 span
+        _rm86 = _ilu86.spec_from_file_location("_rm86", os.path.join(HERE, "revision-engine.py"))
+        _rm86m = _ilu86.module_from_spec(_rm86)
+        sys.modules["_rm86"] = _rm86m
+        _rm86.loader.exec_module(_rm86m)
+
+        # 'é' = 'e' + U+0301（组合字符）：整串 NFKC 合成 1 字，逐字 NFKC 是 2 字
+        _cur86 = "第三条 甲方应当履行义务" + "é"
+        _s86, _e86 = _rm86m._rev_find_span(_cur86, "第三条 甲方应当履行义务")
+        check("②-1 组合字符在尾部：span 正确（不得整体右移一位）",
+              (_s86, _e86) == (0, 12), "实得 (%s, %s)，期望 (0, 12)" % (_s86, _e86))
+        _cur86b = "第二条 é 责任"
+        _s86b, _e86b = _rm86m._rev_find_span(_cur86b, "第二条")
+        check("②-2 组合字符在中间：span 正确",
+              (_s86b, _e86b) == (0, 3), "实得 (%s, %s)，期望 (0, 3)" % (_s86b, _e86b))
+
+        # 原有归一化能力不得退（全角／多空格／全角空格）
+        _norm_ok86 = True
+        _norm_bad86 = []
+        for _c, _o in [("第三条  甲方应当履行义务", "第三条甲方应当履行义务"),
+                       ("第三条：甲方应当履行义务", "第三条:甲方应当履行义务"),
+                       ("　第三条　甲方应当履行义务　", "第三条甲方应当履行义务")]:
+            _s, _e = _rm86m._rev_find_span(_c, _o)
+            _g = _c[_s:_e] if _s >= 0 else None
+            if _g is None or _rm86m._rev_norm(_g) != _rm86m._rev_norm(_o):
+                _norm_ok86 = False
+                _norm_bad86.append("%r → %r" % (_c[:12], _g))
+        check("②-3 原有归一化能力不退（全角/多空格/全角空格）",
+              _norm_ok86, "；".join(_norm_bad86) or "全过")
+
+        # 找不到时必须返回 (-1,-1)，不得返回错 span（宁可漏改，不可改错）
+        _s86c, _e86c = _rm86m._rev_find_span("第三条 甲方应当履行义务", "完全不相关的文字")
+        check("②-4 未命中返回 (-1,-1)（不返回错 span）",
+              (_s86c, _e86c) == (-1, -1), "实得 (%s, %s)" % (_s86c, _e86c))
+
+        # ③ 闸④反面漏报的边界声明必须在位（注释已补，防被后人当万能闸）
+        _rev_src86 = open(os.path.join(HERE, "revision-engine.py"), encoding="utf-8").read()
+        check("③-1 闸④有「本闸抓不到什么」边界声明",
+              "本闸抓不到什么" in _rev_src86,
+              "第 %d 行" % (_rev_src86[:_rev_src86.find("本闸抓不到什么")].count("\n") + 1)
+              if "本闸抓不到什么" in _rev_src86 else "未找到")
+        check("③-2 闸⑤有「口径二抓不到什么」边界声明（写法对齐）",
+              "口径二抓不到什么" in _rev_src86,
+              "第 %d 行" % (_rev_src86[:_rev_src86.find("口径二抓不到什么")].count("\n") + 1)
+              if "口径二抓不到什么" in _rev_src86 else "未找到")
+    except Exception as e:                                     # noqa: BLE001
+        check("解析链与修订引擎边界自检", False, repr(e))
+
     print("\n[3.5] 版本与依赖")
     try:
         v = run([PY, os.path.join(HERE, "version.py")])
@@ -5394,6 +5509,26 @@ def main():
             print("提示：测试产物未能完全清理（可能仍被 LibreOffice 占用），请稍后手动删除：", work, tip)
         else:
             print("已清理测试产物（--keep 可保留）。")
+
+        # 清掉**冒烟自己产生的字节码缓存**（2026-12-04 补）。
+        # 为什么必须清：冒烟会 import 技能里的脚本模块（如 legal-parse.py、
+        # revision-engine.py），Python 随即在 scripts/__pycache__ 写下 .pyc。
+        # 而门禁有一条「缓存防护」检查——发现 __pycache__ 会报 1 个错。
+        # 于是**上一轮冒烟污染源目录，下一轮的「完整副本跑 check.py 须 0 错」
+        # 就报假红**（实测：连跑两次，第二轮 5 项失败，全是这一类）。
+        # 这是冒烟自己的污染自己受罚——不清理就等于让测试互相干扰。
+        # 清法与 check.py --clean 同源：只删 __pycache__ 目录，不动别的。
+        _pyc = []
+        for _r, _ds, _fs2 in os.walk(HERE):
+            if os.path.basename(_r) == "__pycache__":
+                _pyc.append(_r)
+        for _d in _pyc:
+            shutil.rmtree(_d, ignore_errors=True)
+        if _pyc:
+            print("已清理冒烟产生的字节码缓存（%d 处）" % len(_pyc))
+        # 字节码临时目录（pycache_prefix）一并清掉
+        if _PYC_DIR:
+            shutil.rmtree(_PYC_DIR, ignore_errors=True)
     else:
         print("测试产物已保留：", work)
     sys.exit(1 if FAILS else 0)
