@@ -106,6 +106,194 @@ def title(spec):
     return spec.get("name", "合同")
 
 
+# ---------------------------------------------------------------- 报告各节（v3.55.0）
+#
+# 为什么有这一层（2026-12-08）
+# ----------------------------------------------------------------------------
+# 报告类（type 3）此前只渲染逐条意见四字段，规范第八节要求的十几个节（总体评估、
+# 风险分布、让步分布、失衡画像、结构完整性、法律依据索引、让步策略与底线清单、
+# 签否建议、判定留痕、上签前置清单）全靠 AI 另写一份完整 MD——docx 里却只有四字段，
+# 同一份意见写两遍、两端还不一致。本函数把「能由数据算出的节」交脚本用现有引擎算，
+# 「只能 AI 写的叙述节」收进 spec.sections，产出一份有序节列表，docx/md/html 三端共用。
+#
+# 分层：本层只产出「节标题 + 纯文本正文」，不碰 python-docx / html——符合 doc-ir 零渲染
+# 依赖的约定。decision/imbalance 都是纯文本 E0 引擎，import 无副作用（有 __main__ 保护）。
+#
+# 降级铁律（对齐规范 4.8）：没数据也要出节并写明「为什么没算」——不许静默省节，
+# 那等于把「可审计」悄悄换回「凭印象」。
+_SECTION_ORDER = (
+    ("overall", "一、总体评估"),
+    ("risk_dist", "二、风险分布（法务轴）"),
+    ("conc_dist", "三、让步分布（业务轴）"),
+    ("imbalance", "四、失衡画像"),
+    ("structure", "五、结构完整性"),
+    ("legal_index", "六、法律依据索引"),
+    ("concession", "七、让步策略与底线清单"),
+    ("signoff", "八、签否建议"),
+    ("trace", "九、判定留痕"),
+    ("pre_sign", "十、上签前置清单"),
+)
+# 叙述节：只能 AI 写，从 spec.sections 读（脚本不代笔、不臆造）
+_NARRATIVE_KEYS = {"overall", "structure", "legal_index", "concession", "pre_sign"}
+_FIXED_DECL = "让步档为建议值，须业务确认后方可作为谈判口径。"
+_TWO_AXES = "两轴分别回答什么：法务轴（风险分布）答「这条法律上多危险」，业务轴（让步分布）答「这条谈判决上能退到哪」——两者并列，不折中。"
+
+
+def _report_engines():
+    """惰性加载两个纯文本引擎；任一缺失返回 None，对应节走降级文案。"""
+    try:
+        import decision as _dec
+    except Exception:
+        _dec = None
+    try:
+        import imbalance as _imb
+    except Exception:
+        _imb = None
+    return _dec, _imb
+
+
+# 逐条意见之前的节（规范：总体评估→分布→画像→结构完整性→【逐条分析】→…）
+_PRE_CLAUSE_KEYS = {"overall", "risk_dist", "conc_dist", "imbalance", "structure"}
+
+
+def report_sections(spec, ctx=None):
+    """产出报告各节的 [(key, 标题, 正文)] 列表（docx/md/html 三端共用同一份）。
+
+    返回三元组而非二元组，是为让渲染器按 key 把节插到逐条意见的正确位置
+    （前五节在逐条分析之前，后五节＋固定声明之后）——规范第八节的固定顺序。
+
+    数据来源两类：
+      · 能算的（风险/让步分布、失衡画像、签否、判定留痕）——调 decision/imbalance；
+      · 叙述的（总体评估、结构完整性、法律依据索引、让步策略清单、上签前置清单）
+        ——读 spec.sections[key]，AI 填什么就印什么，脚本不代笔。
+    无数据时对应节写明原因，不静默省略。
+    """
+    spec = spec if isinstance(spec, dict) else {}
+    sections = spec.get("sections") if isinstance(spec.get("sections"), dict) else {}
+    cs = [c for c in clauses(spec) if isinstance(c, dict)]
+    dec, imb = _report_engines()
+
+    # 判定结果：spec.items 非空才算（与 fast.py finish 的判定口径一致）
+    verdict, v_reason = None, ""
+    items = spec.get("items") if isinstance(spec.get("items"), list) else []
+    if dec and items:
+        try:
+            verdict = dec.judge_all(items, dec.load_rules(), dec.load_profile())
+        except Exception as e:                        # noqa: BLE001
+            v_reason = "判定器执行失败：%s" % e
+    elif not items:
+        v_reason = "本轮未提供 items（判定输入），按 4.1-4.6 人工判——判定分布、签否、留痕三节据此降级。"
+    elif not dec:
+        v_reason = "本版无判定器（纯文本环境），按 4.1-4.6 人工执行。"
+
+    def _narr(key):
+        v = sections.get(key)
+        return (v or "").strip() if isinstance(v, str) else ""
+
+    out = []
+    for key, heading in _SECTION_ORDER:
+        if key == "overall":
+            body = _narr("overall") or "（本次未填总体评估叙述。）"
+        elif key == "risk_dist":
+            tally = {"高": 0, "中": 0, "低": 0}
+            for c in cs:
+                rt = (c.get("rating") or "").strip()
+                star = rt.count("★")
+                lvl = "高" if star >= 3 else ("中" if star == 2 else ("低" if star == 1 else ""))
+                if lvl:
+                    tally[lvl] += 1
+            body = "★★★ 高：%d 条｜★★ 中：%d 条｜★ 低：%d 条（法务轴，逐条评级取自意见表）" % (
+                tally["高"], tally["中"], tally["低"])
+        elif key == "conc_dist":
+            s = (verdict or {}).get("summary") or {}
+            if verdict:
+                body = ("⛔ 红线：%d｜不可让·商业：%d｜有条件让：%d｜可让：%d（业务轴，判定器输出）"
+                        % (s.get("redline", 0), s.get("commercial", 0),
+                           s.get("conditional", 0), s.get("free", 0)))
+            else:
+                body = "（未调判定器，让步分布未自动统计。）" + (" " + v_reason if v_reason else "")
+        elif key == "imbalance":
+            side = (spec.get("side") or "").strip()
+            if imb and side and cs:
+                rows = [{"level": (c.get("rating") or "").strip(),
+                         "against": bool(c.get("against_me") or c.get("against")),
+                         "dim": (c.get("dim") or "其他").strip(),
+                         "clause": (c.get("heading") or "").strip(),
+                         "text": (c.get("comment") or "").strip()} for c in cs]
+                if any(r["level"] in ("★", "★★", "★★★") for r in rows):
+                    try:
+                        res = imb.judge(rows, side)
+                        body = imb.render(res, "md")
+                    except Exception as e:            # noqa: BLE001
+                        body = "（失衡画像计算失败：%s）" % e
+                else:
+                    body = "（意见表无星级评级，失衡画像无输入——请在 clauses[] 给 rating。）"
+            else:
+                why = "未指定我方立场（side）" if not side else ("无条款数据" if not cs else "失衡引擎不可用")
+                body = "（失衡画像未算：%s。同一份合同我方是甲方还是乙方结论相反，立场未定时不印偏向判断。）" % why
+        elif key == "structure":
+            body = _narr("structure") or "（本次未填结构完整性叙述。）"
+        elif key == "legal_index":
+            body = _narr("legal_index") or "（本次未填法律依据索引。）"
+        elif key == "concession":
+            body = _narr("concession") or ("（本次未填让步策略与底线清单。）" if not verdict
+                                          else _concession_from_verdict(verdict))
+        elif key == "signoff":
+            s = (verdict or {}).get("summary") or {}
+            if verdict:
+                body = s.get("signoff") or "不触发签否"
+                for it in (verdict.get("items") or []):
+                    so = it.get("signoff") or {}
+                    if so.get("trigger"):
+                        exits = so.get("exits") or []
+                        body += "\n· 出口：" + "；".join("%s %s" % (e.get("id", ""), e.get("name", ""))
+                                                       for e in exits[:3])
+                        break
+            else:
+                body = "（未调判定器，签否未自动判定。）" + (" " + v_reason if v_reason else "")
+        elif key == "trace":
+            its = (verdict or {}).get("items") or []
+            if its:
+                lines = ["逐条判定留痕（判定器输出）："]
+                for i, it in enumerate(its, 1):
+                    lines.append("%d. %s：判定链第 %s 层（%s）｜依据类型 %s｜依据 %s｜需业务确认 %s"
+                                 % (i, it.get("clause") or "第%d条" % i,
+                                    it.get("chain_step", "—"), it.get("chain_name", "—"),
+                                    it.get("basis_type", "—"), it.get("evidence") or "—",
+                                    "、".join(it.get("need_confirm") or []) or "无"))
+                body = "\n".join(lines)
+            else:
+                body = ("未调判定器——判定留痕节按 4.8 人工执行，AI 须在此逐条写"
+                        "「判定链走第几层／依据类型／命中判据／需业务确认」。"
+                        + (" " + v_reason if v_reason else ""))
+        elif key == "pre_sign":
+            body = _narr("pre_sign") or "（本次未填上签前置清单。）"
+        else:
+            body = ""
+        out.append((key, heading, body.strip()))
+
+    # 固定声明：两轴口径 + 让步建议值（规范强制，脚本统一附在末节，AI 不必重复写）
+    out.append(("decl", "固定声明", _TWO_AXES + "\n" + _FIXED_DECL))
+    return out
+
+
+def _concession_from_verdict(verdict):
+    """从判定器结果拼让步策略清单（AI 未填 spec.sections.concession 时的兜底）。"""
+    lines = []
+    for it in (verdict.get("items") or []):
+        if it.get("redline"):
+            lines.append("⛔ 红线｜%s：%s（破线后果：不签）"
+                         % (it.get("clause") or "—", it.get("notes") or "见逐条意见"))
+        elif it.get("concession") == "commercial":
+            lines.append("不可让·商业｜%s：须业务更高层级决策" % (it.get("clause") or "—"))
+        elif it.get("concession") == "conditional":
+            lines.append("有条件让｜%s：%s" % (it.get("clause") or "—",
+                                             "；".join(it.get("need_confirm") or []) or "见逐条意见"))
+        else:
+            lines.append("可让｜%s：可作谈判筹码" % (it.get("clause") or "—"))
+    return "\n".join(lines) if lines else "（判定器未产出让步明细。）"
+
+
 def original_text(spec):
     """原文全文（原文照录版／原文脱敏版用）。缺 original_text 时由条款拼出。"""
     t = spec.get("original_text") or ""

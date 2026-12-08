@@ -3,25 +3,40 @@
   "product": "文档合规审查助手AI合同",
   "skill_id": "doc-compliance-review",
   "latest": {
-    "version": "3.55.0",
+    "version": "3.56.0",
     "date": "2026-12-08",
-    "summary": "法条本地优先提速＋入口再拆降 token＋冒烟判据跟随内容",
+    "summary": "报告节脚本渲染三端单一真源，消除意见写两遍",
     "changes": [
-      "法条口径改本地优先：26.5 与菜单 X 的「联网查法条」改为「本地库优先、库外才联网」；三脚本分工写清（legal-search 查本地原文／legal-lookup 库外补位／legal-verify 出件后核验），消除与第十一节自相矛盾，快审零出网、毫秒级",
-      "SKILL.md 入口再拆一层：60,729→40,832 字节（再降 33%）。步骤 0.4 提醒／0.5 菜单全表／0.6 背景录入／1.0.4 提问总纲移入 full-spec，各留 spec 指针；保留免责声明、开场清单 11 题、涉密门、预读卡、工作流",
-      "新增 fast.py menu：从完整规范提取菜单全文（不另存副本、零出网、秒级），入口「按需取节」表同步；AI 首轮出菜单不必再读入整节",
-      "fast.py selftest 两道历史红灯修正：②开场清单改骨架校验（11 题题号＋每题题文逐题相符，负向测试证明锁得住）；④体积上限 40000→65536 与 build-entry.py 同源",
-      "smoke-test 菜单判据数据源跟随内容：3.62 块改为读 full-spec 而非入口（入口瘦身不再误报），判据硬度不变、三个反向注入区分度断言照旧；补跑冒烟两档全绿（全量 537 项 0 失败）",
-      "开发侧二次提速：release 档去全检（413 秒→12 秒），全检留 core 档；新增 core 验证戳软提醒（--mark-core，改动核心源码后发版只警告不拦截）"
+      "C 报告各节交脚本渲染：doc-ir.py 新增 report_sections() 单一真源，产出 11 节；docx/md/html 三端共用，消除「意见写两遍」",
+      "可算节（风险分布/让步分布/签否建议/判定留痕/让步策略）调 decision.py 算，失衡画像调 imbalance.py 算；叙述节（总体评估/结构完整性/法律依据索引/上签前置清单）读 spec.sections，AI 只填数据不排版",
+      "无数据也不静默省略：每个节写明降级原因（如「按 4.1-4.6 人工判」「立场未定不印偏向」），守住规范 4.8 判定留痕铁律",
+      "full-spec.md 报告结构段补实现口径；四字段意见表逐字不动"
     ],
     "download_page": "https://github.com/asktai/doc-compliance-review/releases",
     "files": {
-      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.55.0/doc-compliance-review_v3.55.0_20261208.skill",
-      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.55.0/doc-compliance-review_v3.55.0_20261208.zip",
-      "zip_universal": "https://github.com/asktai/doc-compliance-review/releases/download/v3.55.0/doc-compliance-review-universal_v3.55.0_20261208.zip"
+      "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.56.0/doc-compliance-review_v3.56.0_20261208.skill",
+      "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.56.0/doc-compliance-review_v3.56.0_20261208.zip",
+      "zip_universal": "https://github.com/asktai/doc-compliance-review/releases/download/v3.56.0/doc-compliance-review-universal_v3.56.0_20261208.zip"
     }
   },
   "history": [
+    {
+      "version": "v3.56.0",
+      "date": "2026-12-08",
+      "summary": "报告节脚本渲染三端单一真源，消除意见写两遍",
+      "changes": [
+        "C 报告各节交脚本渲染：doc-ir.py 新增 report_sections() 单一真源，产出 11 节；docx/md/html 三端共用，消除「意见写两遍」",
+        "可算节（风险分布/让步分布/签否建议/判定留痕/让步策略）调 decision.py 算，失衡画像调 imbalance.py 算；叙述节（总体评估/结构完整性/法律依据索引/上签前置清单）读 spec.sections，AI 只填数据不排版",
+        "无数据也不静默省略：每个节写明降级原因（如「按 4.1-4.6 人工判」「立场未定不印偏向」），守住规范 4.8 判定留痕铁律",
+        "full-spec.md 报告结构段补实现口径；四字段意见表逐字不动"
+      ],
+      "download_page": "https://github.com/asktai/doc-compliance-review/releases",
+      "files": {
+        "skill": "https://github.com/asktai/doc-compliance-review/releases/download/v3.56.0/doc-compliance-review_v3.56.0_20261208.skill",
+        "zip": "https://github.com/asktai/doc-compliance-review/releases/download/v3.56.0/doc-compliance-review_v3.56.0_20261208.zip",
+        "zip_universal": "https://github.com/asktai/doc-compliance-review/releases/download/v3.56.0/doc-compliance-review-universal_v3.56.0_20261208.zip"
+      }
+    },
     {
       "version": "v3.55.0",
       "date": "2026-12-08",
@@ -1752,5 +1767,5 @@
   ],
   "_维护说明": "出包后请同步更新本文件（latest 段与 history）。真源是 SKILL.md 的 version 与 VERSION.md 的沿革；本文件是'对外公布的清单'，须与真源一致，否则使用者会被引向旧版。",
   "schema": 1,
-  "version": "3.55.0"
+  "version": "3.56.0"
 }

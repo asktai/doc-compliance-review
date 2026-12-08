@@ -70,7 +70,8 @@ _load_local("doc-ir", "doc_ir")
 
 from doc_ir import (clauses, title, template_spec, template_name, original_text,
                     inline_diff, md_diff_text, diff_rows,
-                    DIFF_HEADERS, DIFF_KEYS, mm_tree)
+                    DIFF_HEADERS, DIFF_KEYS, mm_tree,
+                    report_sections, _PRE_CLAUSE_KEYS)
 
 try:
     import _config as _cfgmod
@@ -311,12 +312,24 @@ def md_clean(spec, ctx):
 def md_report(spec, ctx):
     out = ["# " + (spec.get("report_title", "文档合规审查意见报告")), "",
            "> 源文件：" + title(spec) + "｜审查人：" + ctx.reviewer + "｜轮次：r" + ctx.round, ""]
+    # v3.55.0：报告各节交脚本渲染，顺序与 docx 一致（前五节→逐条分析→后五节＋声明）。
+    # html 由本 md 转换，自动获得同一套节——三端单一真源（doc-ir.report_sections）。
+    _secs = report_sections(spec, ctx)
+    for _key, heading, body in _secs:
+        if _key in _PRE_CLAUSE_KEYS:
+            out += ["## " + heading, "", body, ""]
+    out.append("## 逐条分析（法务视图）")
+    out.append("")
     for i, c in enumerate(clauses(spec), 1):
-        out.append(f"## {i}. {c.get('heading','')}  {c.get('rating','')}")
+        out.append(f"### {i}. {c.get('heading','')}  {c.get('rating','')}")
         out.append(f"- 风险描述：{c.get('comment') or '—'}")
         out.append(f"- 法律依据：{c.get('basis') or '—'}")
         out.append(f"- 修改建议：{c.get('revised') or '—'}")
-    return "\n".join(out) + "\n"
+        out.append("")
+    for _key, heading, body in _secs:
+        if _key not in _PRE_CLAUSE_KEYS:
+            out += ["## " + heading, "", body, ""]
+    return "\n".join(out).rstrip() + "\n"
 
 def md_compare(spec, ctx):
     out = ["# " + title(spec) + "（新旧比对）", "", "| 条款 | 原文 | 修改后 |", "|---|---|---|"]

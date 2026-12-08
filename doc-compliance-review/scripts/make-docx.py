@@ -81,9 +81,20 @@ AI 侧必须先按 SKILL.md 1.0.2 第 10 项问满三次。
 spec.json 关键字段：
   name / source / report_title / disclaimer / reviewer / round
   clauses[]: heading / original / revised / rating / basis / comment
+             （报告各节还会读 against_me/bool、dim/str——失衡画像用；缺则降级不误出件）
   original_text（可选）：原文照录版/原文脱敏版 需要（全文文本）
   compare{a_label,a_text,b_label,b_text}（可选）：文件比对报告 需要（两份全文）
   template{name,placeholders[],body,optional[],notes}（可选）：模板版 需要（转模板 / 撰写模板）
+  —— 报告类（type 3）各节（v3.55.0，报告各节交脚本算＋填，见 doc-ir.report_sections）——
+  items[]（可选）：判定器输入（clause/text/risk/concession_hint…）。给了就算让步分布／签否／判定留痕，
+           不给这三节写明「按 4.1-4.6 人工判」的降级原因，不静默省略。
+  side（可选）：我方立场（甲方／乙方）。给了且有 clauses 星级就算失衡画像；
+           立场未定时该节明确「不印偏向判断」（同一份合同甲乙结论相反）。
+  sections{}（可选）：只能 AI 写的叙述节，脚本不代笔——
+           overall 总体评估 / structure 结构完整性 / legal_index 法律依据索引 /
+           concession 让步策略与底线清单 / pre_sign 上签前置清单。
+           能算的节（风险分布／让步分布／失衡画像／签否／判定留痕）由脚本调 decision/imbalance 出，
+           不占 sections 字段。docx/md/html 三端共用同一套节，消除「意见写两遍」。
 依赖：python-docx（>=1.2，支持批注）；openpyxl（Excel 导出）；LibreOffice（PDF 导出，可选；
       亦用于把 .doc/.wps/.rtf 转成 .docx 供原稿做底，缺失时这几类老格式降级并标注）；
       markdown（HTML 导出，可选——缺失时自动降级内置转换器，HTML 照样出）。
@@ -164,7 +175,8 @@ from rev_humanize import humanize_file as _rh_humanize
 
 from doc_ir import (clauses, title, template_spec, template_name, original_text,
                     diff_rows,
-                    DIFF_HEADERS, DIFF_KEYS, mm_tree)
+                    DIFF_HEADERS, DIFF_KEYS, mm_tree,
+                    report_sections, _PRE_CLAUSE_KEYS)
 # 保真修订引擎：细粒度 diff＋原稿级修订注入＋保真审计的真源（v3.47.15 起归集，
 # doc-ir/make-docx 原有实现已逐字迁入，此处只引用不再各养一份）。
 from revision_engine import (inline_diff, md_diff_text,               # noqa: F401
@@ -917,10 +929,29 @@ def doc_clean(spec):
         apply_role(doc.add_paragraph(c.get("revised") or c.get("original") or ""), "body")
     return doc
 
+def _report_section_block(doc, sec):
+    """把一节 (key, 标题, 正文) 写进 docx——标题二级、正文按行分段（保留换行）。"""
+    _key, heading, body = sec
+    doc.add_heading(heading, level=2)
+    for line in (body or "").split("\n"):
+        doc.add_paragraph(line)
+
+
 def doc_report(spec):
     doc = Document(); add_report_title(doc, spec.get("report_title", "文档合规审查意见报告"))
     set_meta(doc, spec, "report")
     add_disclaimer(doc, spec); doc.add_paragraph("源文件：" + title(spec) + "　审查人：" + REVIEWER + "　轮次：r" + ROUND)
+
+    # v3.55.0：报告各节交脚本渲染（能算的调 decision/imbalance，叙述的读 spec.sections）。
+    # 按规范第八节顺序：前五节（总体评估/风险分布/让步分布/失衡画像/结构完整性）
+    # 在逐条分析之前，后五节＋固定声明在逐条分析之后。四字段意见表逐字不动。
+    _secs = report_sections(spec)
+    for sec in _secs:
+        if sec[0] in _PRE_CLAUSE_KEYS:
+            _report_section_block(doc, sec)
+
+    # 逐条分析（法务视图）——四字段意见表，逐字不动
+    doc.add_heading("逐条分析（法务视图）", level=2)
     for i, c in enumerate(clauses(spec), 1):
         h = doc.add_heading(f"{i}. {c.get('heading','')}", level=2)
         rt = c.get("rating", "")
@@ -929,6 +960,11 @@ def doc_report(spec):
         doc.add_paragraph("风险描述：" + (c.get("comment", "") or "—"))
         doc.add_paragraph("修改建议（可直接采用的条款文本）：" + (c.get("revised", "") or "—"))
         doc.add_paragraph("法律依据：" + (c.get("basis", "") or "—"))
+
+    for sec in _secs:
+        if sec[0] not in _PRE_CLAUSE_KEYS:
+            _report_section_block(doc, sec)
+
     # v3.27.0 保真注记（§3.3）：列全轮实际产出类型的贴合度，含 CONTENT_ONLY/NEWDOC 项
     # （不列＝默认"它没问题"，使用者无从判断）。report 挪到最后生成，台账此刻已完整。
     if TIER_LEDGER:
