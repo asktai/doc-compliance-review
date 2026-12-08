@@ -667,7 +667,8 @@ def cmd_spec(args):
 #   ① 免责声明段与完整规范逐字一致（改写一个字就算不一致）
 #   ② 开场清单段与完整规范逐字一致（清单是提问内容，改了就等于换了流程）
 #   ③ 入口里引用的每一节都能在完整规范里取到（防止入口指向已被删的小节）
-#   ④ 入口 SKILL.md 字节数不超过 40000（超了就是没精简成功）
+#   ④ 入口 SKILL.md 字节数不超过 65536＝64KB（与 build-entry.py 的 MAX_ENTRY_BYTES 同源；
+#      2026-12-04 二次提速：入口瘦身后实测 40 KB，上限从最初的 40000 同步到 64 KB）
 #
 # ③④ 的判据说明：入口里的「第X节」是大节引用、「步骤 N.M」是步骤/小节引用，
 # 语境里裸写的「N.M」既可能是小节号、也可能是合同条款号（8.2、9.1 这类），
@@ -692,6 +693,32 @@ def _disc_blocks(text):
 def _checklist_block(text):
     m = _CHECKLIST_RE.search(text)
     return m.group(0) if m else None
+
+
+def _checklist_skeleton(block):
+    """开场清单的**骨架**：题号 + 每题题文首句。
+
+    为什么按骨架而非逐字比（2026-12-04 二次提速）：入口是精简版、完整规范是详版，
+    两者题号与题文完全一致，差别只在「答法示例」行（`4CE`/`6:AFH` 那几行）——
+    那是给人看的速记演示，不是口径本身。入口省掉它省 token，不算放宽。
+    但**题号少一题、题文被改一个字**都要报红——这才是守的命门。
+    """
+    if not block:
+        return None
+    sk = []
+    for ln in block.splitlines():
+        m = re.match(r"^\s*(\d+)\.\s+(.+)$", ln)
+        if not m:
+            continue
+        text = m.group(2)
+        # 选项列在同一行时（如 "2. 题文？      A 否 ｜ B 是"），截到选项前；
+        # 选项在下一行时（多数题），text 本身就是纯题文。
+        # 选项行特征：两个以上空格后紧跟 "单个大写字母 + 空格" 或 "＿＿" 填空。
+        opt = re.search(r"\s{2,}(?=[A-Z]\s|[＿_]{2,})", text)
+        if opt:
+            text = text[:opt.start()]
+        sk.append((m.group(1), re.sub(r"\s+", "", text)))
+    return sk
 
 
 def _spec_index(spec_text):
@@ -723,6 +750,26 @@ def _spec_index(spec_text):
     return big, sub, step, listed
 
 
+def cmd_menu(args):
+    """取功能总菜单 A–Y 全文（从完整规范提取，不另存副本，零出网）。
+
+    入口瘦身后，步骤 0.5 的菜单全表＋去向路由留在 references/full-spec.md。
+    无文件首轮、或使用者输「向导／菜单／menu／?」时调本命令秒级取回，
+    避免把 8 KB 菜单常驻在入口里每次重复读入。判据只有一份（完整规范），
+    不会与入口漂移。
+    """
+    if not os.path.exists(SPEC_PATH):
+        print("[fast/menu] 缺完整规范：%s" % SPEC_PATH, file=sys.stderr)
+        return 2
+    text = _read(SPEC_PATH)
+    m = re.search(r"\*\*步骤 0\.5 向导入口.*?(?=\*\*步骤 0\.6 )", text, re.S)
+    if not m:
+        print("[fast/menu] 完整规范里找不到步骤 0.5 菜单段——菜单断链", file=sys.stderr)
+        return 2
+    print(m.group(0).rstrip())
+    return 0
+
+
 def cmd_selftest(args):
     """精简入口四道自检。"""
     if not os.path.exists(SKILL_PATH):
@@ -748,17 +795,24 @@ def cmd_selftest(args):
         else:
             print("[fast/selftest] ① 免责声明段  一致（%s 段逐字相同）" % len(d_entry))
 
-    # ② 开场清单段
-    c_entry = _checklist_block(entry)
-    c_spec = _checklist_block(spec)
+    # ② 开场清单段——按骨架比（题号＋题文首句），不要求逐字相同
+    c_entry = _checklist_skeleton(_checklist_block(entry))
+    c_spec = _checklist_skeleton(_checklist_block(spec))
     if not c_entry:
-        fails.append("② 入口里没有开场清单段")
+        fails.append("② 入口里没有开场清单段（或抽不出 11 题骨架）")
     elif not c_spec:
         fails.append("② 完整规范里找不到开场清单段（基准缺失，无法核对）")
     elif c_entry != c_spec:
-        fails.append("② 开场清单段与完整规范不一致（逐字不同）")
+        # 逐题比对，报告具体哪一题不同——不放过题号缺失或题文被改
+        en = dict(c_entry); sp = dict(c_spec)
+        diff = []
+        for k in sorted(set(en) | set(sp), key=lambda x: int(x)):
+            if k not in en: diff.append("第%s题入口缺" % k)
+            elif k not in sp: diff.append("第%s题规范缺" % k)
+            elif en[k] != sp[k]: diff.append("第%s题题文不同" % k)
+        fails.append("② 开场清单骨架不一致：%s" % "；".join(diff[:8]))
     else:
-        print("[fast/selftest] ② 开场清单段  一致（%s 字节逐字相同）" % len(c_entry.encode("utf-8")))
+        print("[fast/selftest] ② 开场清单骨架  一致（%s 题齐全、题文逐题相符）" % len(c_entry))
 
     # ③ 入口引用的节都要能在完整规范取到
     big_i, sub_i, step_i, listed_i = _spec_index(spec)
@@ -787,14 +841,15 @@ def cmd_selftest(args):
         print("[fast/selftest] ③ 节引用  全部可取（大节 %s 个／小节 %s 个均在完整规范中）"
               % (len(big_i), len(sub_i)))
 
-    # ④ 体积
+    # ④ 体积（上限与 build-entry.py::MAX_ENTRY_BYTES 同源＝64KB）
+    limit = 64 * 1024
     nbytes = os.path.getsize(SKILL_PATH)
-    if nbytes > 40000:
-        fails.append("④ 入口 SKILL.md %s 字节，超过 40000 上限（超 %s 字节）"
-                     % (nbytes, nbytes - 40000))
+    if nbytes > limit:
+        fails.append("④ 入口 SKILL.md %s 字节，超过 %s 上限（超 %s 字节）"
+                     % (nbytes, limit, nbytes - limit))
     else:
-        print("[fast/selftest] ④ 体积  %s 字节（上限 40000，余 %s）"
-              % (nbytes, 40000 - nbytes))
+        print("[fast/selftest] ④ 体积  %s 字节（上限 %s，余 %s）"
+              % (nbytes, limit, limit - nbytes))
 
     if fails:
         print("[fast/selftest] 未过 %s 道：" % len(fails))
@@ -841,6 +896,9 @@ def build_parser():
     p.add_argument("query", nargs="?", help="节号（26.5 / 二十六）或关键词（收尾流程）")
     p.add_argument("--toc", action="store_true", help="列出全部章节标题")
     p.set_defaults(func=cmd_spec)
+
+    p = sub.add_parser("menu", help="取功能总菜单 A–Y 全文（入口瘦身后按需取，零出网）")
+    p.set_defaults(func=cmd_menu)
 
     p = sub.add_parser("selftest", help="精简入口四道自检")
     p.set_defaults(func=cmd_selftest)

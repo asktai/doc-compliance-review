@@ -2952,7 +2952,11 @@ def main():
             open(_pvp, "wb").write(_pvbak)      # 无论成败都按字节还原，正式文件全程只读（只动副本）
 
     print("\n[3.62] 功能菜单完整性（引擎在用，就必须在菜单里点得到）")
-    _skp = os.path.join(_mr, "SKILL.md")
+    # v3.54.0 入口再拆一层后，菜单全文已移入 references/full-spec.md，入口只留
+    # `fast.py menu` 指针。判据跟着内容走：读完整规范而非入口，否则入口一瘦身就误报
+    # （内容并没丢，只是换了文件）。门禁 check.py 同样读「入口＋完整规范」合并体，
+    # 故注入改坏 full-spec 里的菜单后，门禁仍会报错——区分度断言依旧成立。
+    _skp = os.path.join(_mr, "references", "full-spec.md")
     _skbak = None
     try:
         _skbak = open(_skp, "rb").read()
